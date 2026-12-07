@@ -1,0 +1,2722 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Book Bank Management System — Southern Leyte State University</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font for clean UI readability -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background-color: #F5F6F8;
+      color: #1F2937;
+    }
+    .font-serif-academic {
+      font-family: Georgia, Cambria, "Times New Roman", Times, serif;
+    }
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F5F6F8;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #FFFFFF !important;
+        color: #000000 !important;
+      }
+      .print-report-sheet {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+  <!-- Main Application Root -->
+  <div id="appRoot" class="min-h-screen flex flex-col"></div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none no-print"></div>
+
+  <!-- Reusable Modal Overlay -->
+  <div id="modalOverlay" class="fixed inset-0 bg-slate-900/50 z-40 hidden items-center justify-center p-4 no-print" onclick="if(event.target===this) closeModal()">
+    <div id="modalBox" class="bg-white border border-[#D1D5DB] rounded-md shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-[#D1D5DB] bg-[#F9FAFB] flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-bold text-[#1B365D] font-serif-academic">Modal Title</h3>
+        <button type="button" onclick="closeModal()" class="p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-200/70" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <div id="modalBody" class="p-5 overflow-y-auto text-sm"></div>
+      <div id="modalFooter" class="px-5 py-3 border-t border-[#D1D5DB] bg-[#F9FAFB] flex items-center justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <script>
+    /***************************************************************************
+     * 1. INTERNAL STATE & PERSISTENCE (Current Date Context: December 8, 2026)
+     ***************************************************************************/
+    const DATA_STORE_KEY = 'slsu_bbms_state_v3';
+    const AUTH_SESSION_KEY = 'slsu_bbms_session_v3';
+    const TODAY_ISO = '2026-12-08';
+
+    // Fine schedule constants
+    const OVERDUE_DAILY_RATE = 10; // ₱10 per day overdue
+    const DAMAGED_FINE_AMOUNT = 250; // ₱250 damaged fee
+    const LOST_FINE_AMOUNT = 800; // ₱800 lost replacement fee
+
+    function addDays(dateStr, days) {
+      const d = new Date(dateStr + 'T00:00:00');
+      d.setDate(d.getDate() + days);
+      return d.toISOString().split('T')[0];
+    }
+
+    function diffDays(earlierISO, laterISO) {
+      const d1 = new Date(earlierISO + 'T00:00:00');
+      const d2 = new Date(laterISO + 'T00:00:00');
+      return Math.floor((d2 - d1) / (1000 * 60 * 60 * 24));
+    }
+
+    function createInitialState() {
+      return {
+        librarians: [
+          {
+            userId: 'USR-001',
+            staffId: 'LIB-001',
+            name: 'Elena R. Morales',
+            email: 'librarian@slsu.edu.ph',
+            passwordHash: 'admin123',
+            position: 'Head Librarian'
+          }
+        ],
+        students: [
+          {
+            userId: 'USR-101',
+            studentId: '2024-001',
+            name: 'Kent Lester B. Zabala',
+            email: 'kent.zabala@slsu.edu.ph',
+            passwordHash: 'student123',
+            gradeLevel: 'BSIT 3A',
+            isActive: true
+          },
+          {
+            userId: 'USR-102',
+            studentId: '2024-002',
+            name: 'Maria Kristine P. Cotanda',
+            email: 'maria.cotanda@slsu.edu.ph',
+            passwordHash: 'student123',
+            gradeLevel: 'BSIT 3A',
+            isActive: true
+          },
+          {
+            userId: 'USR-103',
+            studentId: '2024-003',
+            name: 'Jessel Capin',
+            email: 'jessel.capin@slsu.edu.ph',
+            passwordHash: 'student123',
+            gradeLevel: 'BSIT 3A',
+            isActive: true
+          },
+          {
+            userId: 'USR-104',
+            studentId: '2024-004',
+            name: 'Quevenn F. Endico',
+            email: 'quevenn.endico@slsu.edu.ph',
+            passwordHash: 'student123',
+            gradeLevel: 'BSIT 3A',
+            isActive: true
+          },
+          {
+            userId: 'USR-105',
+            studentId: '2024-005',
+            name: 'Marjhon Humamoy',
+            email: 'marjhon.humamoy@slsu.edu.ph',
+            passwordHash: 'student123',
+            gradeLevel: 'BSIT 3A',
+            isActive: false
+          }
+        ],
+        books: [
+          { bookId: 'BK-101', title: 'Software Engineering', author: 'Ian Sommerville', isbn: '978-0133943030', category: 'BSIT 3rd Year', status: 'AVAILABLE' },
+          { bookId: 'BK-102', title: 'Database System Concepts', author: 'Abraham Silberschatz', isbn: '978-0078022159', category: 'BSIT 2nd Year', status: 'BORROWED' },
+          { bookId: 'BK-103', title: 'Operating System Concepts', author: 'Abraham Silberschatz', isbn: '978-1119800361', category: 'BSIT 3rd Year', status: 'BORROWED' },
+          { bookId: 'BK-104', title: 'Computer Networking: A Top-Down Approach', author: 'James F. Kurose', isbn: '978-0136681557', category: 'BSIT 3rd Year', status: 'AVAILABLE' },
+          { bookId: 'BK-105', title: 'Introduction to Algorithms', author: 'Thomas H. Cormen', isbn: '978-0262046305', category: 'BSCS / BSIT 3rd Year', status: 'BORROWED' },
+          { bookId: 'BK-106', title: 'Systems Analysis and Design', author: 'Alan Dennis, Barbara Haley Wixom', isbn: '978-1119803782', category: 'BSIT 3rd Year', status: 'AVAILABLE' },
+          { bookId: 'BK-107', title: 'Clean Code', author: 'Robert C. Martin', isbn: '978-0132350884', category: 'BSIT 2nd Year', status: 'AVAILABLE' },
+          { bookId: 'BK-108', title: 'Data Structures and Algorithm Analysis in Java', author: 'Mark Allen Weiss', isbn: '978-0132576277', category: 'BSIT 2nd Year', status: 'AVAILABLE' },
+          { bookId: 'BK-109', title: 'Engineering Mathematics', author: 'K.A. Stroud', isbn: '978-1352010275', category: 'Engineering 1st Year', status: 'DAMAGED' },
+          { bookId: 'BK-110', title: 'Discrete Mathematics and Its Applications', author: 'Kenneth H. Rosen', isbn: '978-1259676512', category: 'BSIT 1st Year', status: 'AVAILABLE' }
+        ],
+        borrowRequests: [
+          {
+            requestId: 'REQ-001',
+            studentId: '2024-002',
+            bookId: 'BK-102',
+            requestDate: '2026-11-11',
+            status: 'APPROVED',
+            remarks: 'Verified eligible and issued.'
+          },
+          {
+            requestId: 'REQ-002',
+            studentId: '2024-002',
+            bookId: 'BK-103',
+            requestDate: '2026-12-01',
+            status: 'APPROVED',
+            remarks: 'Issued for IT 309 coursework.'
+          },
+          {
+            requestId: 'REQ-003',
+            studentId: '2024-004',
+            bookId: 'BK-105',
+            requestDate: '2026-11-26',
+            status: 'APPROVED',
+            remarks: 'Approved and issued.'
+          },
+          {
+            requestId: 'REQ-004',
+            studentId: '2024-003',
+            bookId: 'BK-101',
+            requestDate: '2026-12-07',
+            status: 'PENDING',
+            remarks: ''
+          },
+          {
+            requestId: 'REQ-005',
+            studentId: '2024-005',
+            bookId: 'BK-106',
+            requestDate: '2026-12-07',
+            status: 'PENDING',
+            remarks: ''
+          }
+        ],
+        borrowRecords: [
+          {
+            recordId: 'REC-001',
+            requestId: 'REQ-001',
+            studentId: '2024-002',
+            bookId: 'BK-102',
+            issueDate: '2026-11-12',
+            dueDate: '2026-11-26',
+            returnDate: null,
+            returnCondition: null
+          },
+          {
+            recordId: 'REC-002',
+            requestId: 'REQ-002',
+            studentId: '2024-002',
+            bookId: 'BK-103',
+            issueDate: '2026-12-02',
+            dueDate: '2026-12-16',
+            returnDate: null,
+            returnCondition: null
+          },
+          {
+            recordId: 'REC-003',
+            requestId: 'REQ-003',
+            studentId: '2024-004',
+            bookId: 'BK-105',
+            issueDate: '2026-11-27',
+            dueDate: '2026-12-11',
+            returnDate: null,
+            returnCondition: null
+          },
+          {
+            recordId: 'REC-000',
+            requestId: 'REQ-000',
+            studentId: '2024-001',
+            bookId: 'BK-107',
+            issueDate: '2026-10-10',
+            dueDate: '2026-10-24',
+            returnDate: '2026-10-23',
+            returnCondition: 'GOOD'
+          }
+        ],
+        renewalRequests: [
+          {
+            renewalId: 'REN-001',
+            recordId: 'REC-003',
+            studentId: '2024-004',
+            requestDate: '2026-12-07',
+            newDueDate: '2026-12-18',
+            status: 'PENDING'
+          }
+        ],
+        fines: [
+          {
+            fineId: 'FIN-001',
+            recordId: 'REC-000',
+            studentId: '2024-001',
+            amount: 40,
+            reason: 'OVERDUE',
+            status: 'PAID',
+            paidOn: '2026-10-28'
+          },
+          {
+            fineId: 'FIN-002',
+            recordId: 'REC-000',
+            studentId: '2024-005',
+            amount: 250,
+            reason: 'DAMAGED',
+            status: 'UNPAID',
+            paidOn: null
+          }
+        ],
+        notifications: [
+          {
+            id: 'NTF-001',
+            studentId: '2024-002',
+            message: 'Overdue Notice: "Database System Concepts" (REC-001) was due on 2026-11-26. Please return the textbook to the Book Bank desk.',
+            date: '2026-12-08',
+            read: false
+          },
+          {
+            id: 'NTF-002',
+            studentId: '2024-002',
+            message: 'Approved & Book Issued: "Operating System Concepts" (REC-002) has been issued. Due date: 2026-12-16.',
+            date: '2026-12-02',
+            read: true
+          },
+          {
+            id: 'NTF-003',
+            studentId: '2024-003',
+            message: 'Request Submitted: Your borrow request REQ-004 for "Software Engineering" is pending librarian review.',
+            date: '2026-12-07',
+            read: false
+          },
+          {
+            id: 'NTF-004',
+            studentId: '2024-004',
+            message: 'Renewal Requested: Your renewal request REN-001 for "Introduction to Algorithms" (new due date: 2026-12-18) is pending review.',
+            date: '2026-12-07',
+            read: false
+          },
+          {
+            id: 'NTF-005',
+            studentId: '2024-001',
+            message: 'Return Confirmed: "Clean Code" (REC-000) was returned in GOOD condition. Thank you.',
+            date: '2026-10-23',
+            read: true
+          }
+        ],
+        reports: [
+          {
+            reportId: 'RPT-001',
+            reportType: 'Book Catalog Inventory Report',
+            generatedOn: '2026-12-06',
+            summary: 'Total Titles: 10 | Available: 6 | Borrowed: 3 | Damaged: 1 | Lost: 0'
+          }
+        ]
+      };
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(DATA_STORE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.books) && Array.isArray(parsed.students)) {
+            return parsed;
+          }
+        }
+      } catch (e) { /* fallback to initial */ }
+      const fresh = createInitialState();
+      saveState(fresh);
+      return fresh;
+    }
+
+    function saveState(next = state) {
+      try {
+        localStorage.setItem(DATA_STORE_KEY, JSON.stringify(next));
+      } catch (e) { /* ignore storage quota errors */ }
+    }
+
+    function loadSession() {
+      try {
+        const saved = localStorage.getItem(AUTH_SESSION_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch (e) { /* ignore */ }
+      return null;
+    }
+
+    function saveSession(session) {
+      currentSession = session;
+      try {
+        if (session) localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+        else localStorage.removeItem(AUTH_SESSION_KEY);
+      } catch (e) { /* ignore */ }
+    }
+
+    let state = loadState();
+    let currentSession = loadSession(); // null or { role: 'STUDENT'|'LIBRARIAN', id: string }
+    let viewMode = currentSession ? 'portal' : 'landing'; // 'landing' | 'portal'
+    let activeTab = currentSession
+      ? (currentSession.role === 'LIBRARIAN' ? 'admin-overview' : 'student-dashboard')
+      : 'landing';
+
+    // UI Filter State
+    let landingSearch = '';
+    let landingFilter = 'ALL';
+    let portalSearch = '';
+    let portalBookFilter = 'ALL';
+    let adminReqFilter = 'PENDING';
+    let adminFineFilter = 'ALL';
+    let selectedReportType = 'Book Catalog Inventory Report';
+    let activeReportPreview = null;
+
+    function nextId(prefix, list, field) {
+      let max = 0;
+      list.forEach(item => {
+        const m = String(item[field] || '').match(/(\d+)$/);
+        if (m) max = Math.max(max, parseInt(m[1], 10));
+      });
+      return `${prefix}-${String(max + 1).padStart(3, '0')}`;
+    }
+
+    /***************************************************************************
+     * 2. HELPER FUNCTIONS
+     ***************************************************************************/
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getCurrentUser() {
+      if (!currentSession) return null;
+      if (currentSession.role === 'LIBRARIAN') {
+        return state.librarians.find(l => l.staffId === currentSession.id) || null;
+      }
+      return state.students.find(s => s.studentId === currentSession.id) || null;
+    }
+
+    function getBook(bookId) {
+      return state.books.find(b => b.bookId === bookId);
+    }
+
+    function getStudent(studentId) {
+      return state.students.find(s => s.studentId === studentId);
+    }
+
+    function getUnpaidFines(studentId) {
+      return state.fines.filter(f => f.studentId === studentId && f.status === 'UNPAID');
+    }
+
+    function verifyStudentEligibility(studentId) {
+      const stu = getStudent(studentId);
+      if (!stu) return { eligible: false, reason: 'Student record not found' };
+      if (!stu.isActive) return { eligible: false, reason: 'Account is suspended / inactive' };
+      const unpaid = getUnpaidFines(studentId);
+      if (unpaid.length > 0) {
+        const sum = unpaid.reduce((acc, f) => acc + Number(f.amount), 0);
+        return { eligible: false, reason: `Unpaid fine balance (₱${sum.toFixed(2)})` };
+      }
+      return { eligible: true, reason: 'Active account with no unpaid fines' };
+    }
+
+    function isRecordOverdue(rec, refDate = TODAY_ISO) {
+      if (!rec || !rec.dueDate) return false;
+      const compare = rec.returnDate || refDate;
+      return compare > rec.dueDate;
+    }
+
+    function addNotification(studentId, message) {
+      state.notifications.unshift({
+        id: nextId('NTF', state.notifications, 'id'),
+        studentId,
+        message,
+        date: TODAY_ISO,
+        read: false
+      });
+    }
+
+    function badge(status) {
+      const s = String(status || '').toUpperCase();
+      let cls = 'bg-slate-100 text-slate-700 border-slate-300';
+      if (['AVAILABLE', 'APPROVED', 'PAID', 'GOOD', 'ACTIVE', 'PASS', 'ELIGIBLE'].includes(s)) {
+        cls = 'bg-emerald-50 text-emerald-800 border-emerald-200';
+      } else if (['PENDING', 'BORROWED'].includes(s)) {
+        cls = 'bg-amber-50 text-amber-800 border-amber-200';
+      } else if (['REJECTED', 'OVERDUE', 'DAMAGED', 'LOST', 'UNPAID', 'SUSPENDED', 'INACTIVE', 'FAIL'].includes(s)) {
+        cls = 'bg-red-50 text-red-800 border-red-200';
+      }
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${cls}">${esc(s)}</span>`;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const borderCls = {
+        success: 'border-l-4 border-l-emerald-700',
+        error: 'border-l-4 border-l-red-700',
+        warning: 'border-l-4 border-l-[#9A7B2C]',
+        info: 'border-l-4 border-l-[#1B365D]'
+      }[type] || 'border-l-4 border-l-[#1B365D]';
+
+      el.className = `pointer-events-auto bg-white border border-[#D1D5DB] ${borderCls} rounded shadow-md px-4 py-3 text-sm text-slate-800 flex items-start justify-between gap-3`;
+      el.innerHTML = `
+        <span>${esc(message)}</span>
+        <button type="button" onclick="this.parentElement.remove()" class="text-slate-400 hover:text-slate-700 text-xs font-bold">✕</button>
+      `;
+      container.appendChild(el);
+      setTimeout(() => { if (el.parentElement) el.remove(); }, 4200);
+    }
+
+    function openModal(title, bodyHtml, footerHtml = '', widthCls = 'max-w-lg') {
+      const overlay = document.getElementById('modalOverlay');
+      const box = document.getElementById('modalBox');
+      box.className = `bg-white border border-[#D1D5DB] rounded-md shadow-xl w-full ${widthCls} max-h-[90vh] flex flex-col overflow-hidden`;
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = bodyHtml;
+      document.getElementById('modalFooter').innerHTML = footerHtml || `
+        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium">Close</button>
+      `;
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+    }
+
+    function closeModal() {
+      const overlay = document.getElementById('modalOverlay');
+      overlay.classList.add('hidden');
+      overlay.classList.remove('flex');
+    }
+
+    function toggleMobileSidebar(force) {
+      const sidebar = document.getElementById('portalSidebar');
+      const backdrop = document.getElementById('portalSidebarBackdrop');
+      if (!sidebar || !backdrop) return;
+      const open = !sidebar.classList.contains('-translate-x-full');
+      const next = typeof force === 'boolean' ? force : !open;
+      if (next) {
+        sidebar.classList.remove('-translate-x-full');
+        backdrop.classList.remove('hidden');
+      } else {
+        sidebar.classList.add('-translate-x-full');
+        backdrop.classList.add('hidden');
+      }
+    }
+
+    function goHome() {
+      viewMode = 'landing';
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function goToPortal() {
+      if (!currentSession || !getCurrentUser()) {
+        openAuthModal('login');
+        return;
+      }
+      viewMode = 'portal';
+      activeTab = currentSession.role === 'LIBRARIAN' ? 'admin-overview' : 'student-dashboard';
+      renderApp();
+    }
+
+    function setTab(tab) {
+      activeTab = tab;
+      toggleMobileSidebar(false);
+      renderApp();
+    }
+
+    function signOut() {
+      saveSession(null);
+      viewMode = 'landing';
+      activeTab = 'landing';
+      activeReportPreview = null;
+      renderApp();
+      showToast('Signed out successfully.', 'info');
+    }
+
+    function confirmResetDemo() {
+      openModal(
+        'Reset Demo Data',
+        `<p class="text-slate-700">Restore all textbooks, student accounts, borrow requests, active loans, fines, and reports to their initial sample records?</p>`,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium">Cancel</button>
+          <button type="button" onclick="executeResetDemo()" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold">Reset Records</button>
+        `
+      );
+    }
+
+    function executeResetDemo() {
+      state = createInitialState();
+      saveState(state);
+      saveSession(null);
+      viewMode = 'landing';
+      activeTab = 'landing';
+      activeReportPreview = null;
+      closeModal();
+      renderApp();
+      showToast('Initial Book Bank records have been restored.', 'success');
+    }
+
+    /***************************************************************************
+     * 3. ROOT RENDERER
+     ***************************************************************************/
+    function renderApp() {
+      const root = document.getElementById('appRoot');
+      if (viewMode === 'portal' && currentSession && getCurrentUser()) {
+        root.innerHTML = renderPortalShell();
+      } else {
+        root.innerHTML = renderLandingPage();
+      }
+    }
+
+    /***************************************************************************
+     * 4. PART 1 — INSTITUTIONAL LANDING PAGE
+     ***************************************************************************/
+    function renderLandingPage() {
+      const user = getCurrentUser();
+      const totalTitles = state.books.length;
+      const availableCount = state.books.filter(b => b.status === 'AVAILABLE').length;
+      const activeLoans = state.borrowRecords.filter(r => !r.returnDate).length;
+      const totalStudents = state.students.length;
+
+      const q = landingSearch.trim().toLowerCase();
+      const filteredBooks = state.books.filter(b => {
+        const matchStatus = landingFilter === 'ALL' || b.status === landingFilter;
+        const matchQ = !q ||
+          b.title.toLowerCase().includes(q) ||
+          b.author.toLowerCase().includes(q) ||
+          b.isbn.toLowerCase().includes(q) ||
+          (b.category || '').toLowerCase().includes(q);
+        return matchStatus && matchQ;
+      });
+
+      return `
+        <!-- Top Institutional Navigation Bar -->
+        <header class="bg-white border-b border-[#D1D5DB] sticky top-0 z-30">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <a href="#home" class="flex items-center gap-3 min-w-0">
+              <div class="w-9 h-9 rounded bg-[#1B365D] text-white flex items-center justify-center shrink-0 border-b-2 border-[#9A7B2C]">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+                </svg>
+              </div>
+              <div class="truncate">
+                <span class="block text-sm sm:text-base font-bold text-[#1B365D] font-serif-academic leading-tight truncate">Book Bank Management System</span>
+                <span class="block text-[11px] text-slate-500 leading-tight hidden sm:block">Academic Textbook Lending Portal</span>
+              </div>
+            </a>
+
+            <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+              <a href="#home" class="hover:text-[#1B365D] transition">Home</a>
+              <a href="#catalog" class="hover:text-[#1B365D] transition">Book Catalog</a>
+              <a href="#workflow" class="hover:text-[#1B365D] transition">How It Works</a>
+              <a href="#policies" class="hover:text-[#1B365D] transition">Lending Policies</a>
+            </nav>
+
+            <div class="flex items-center gap-2 shrink-0">
+              ${user ? `
+                <button type="button" onclick="goToPortal()" class="px-3.5 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-xs sm:text-sm font-semibold transition">
+                  Open ${currentSession.role === 'LIBRARIAN' ? 'Admin Dashboard' : 'Student Portal'}
+                </button>
+                <button type="button" onclick="signOut()" class="px-3 py-2 rounded border border-[#D1D5DB] text-slate-700 hover:bg-slate-50 text-xs sm:text-sm font-medium transition">
+                  Sign Out
+                </button>
+              ` : `
+                <button type="button" onclick="openAuthModal('login')" class="px-3.5 py-2 rounded border border-[#1B365D] text-[#1B365D] hover:bg-slate-50 text-xs sm:text-sm font-semibold transition">
+                  Sign In
+                </button>
+                <button type="button" onclick="openAuthModal('register')" class="px-3.5 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-xs sm:text-sm font-semibold transition">
+                  Student Register
+                </button>
+              `}
+            </div>
+          </div>
+        </header>
+
+        <!-- Classic Two-Column Institutional Hero Section -->
+        <section id="home" class="bg-[#F9FAFB] border-b border-[#D1D5DB]">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+              <!-- Left Column -->
+              <div class="lg:col-span-7">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded bg-white border border-[#D1D5DB] text-xs font-semibold text-[#1B365D] mb-4">
+                  <span class="w-2 h-2 rounded-full bg-[#9A7B2C]"></span>
+                  Academic Year 2026–2027 &bull; Textbook Circulation Portal
+                </div>
+                <h1 class="text-3xl sm:text-4xl font-bold font-serif-academic text-[#1B365D] leading-tight">
+                  Organized Academic Textbook Lending &amp; Book Bank Circulation
+                </h1>
+                <p class="mt-4 text-sm sm:text-base text-slate-600 leading-relaxed max-w-2xl">
+                  The Southern Leyte State University Book Bank Management System allows students to browse available course textbooks, submit borrowing and due-date renewal requests, and monitor return deadlines online, while enabling librarians to verify student eligibility, manage inventory, and record fine settlements accurately.
+                </p>
+
+                <!-- Integrated Quick Search Bar -->
+                <form onsubmit="handleLandingSearchSubmit(event)" class="mt-6 flex flex-col sm:flex-row gap-2 max-w-xl">
+                  <input type="text" id="heroSearchInput" value="${esc(landingSearch)}" placeholder="Search by book title, author, or ISBN..." class="flex-1 px-4 py-2.5 rounded bg-white text-slate-900 text-sm border border-[#D1D5DB] focus:outline-none focus:border-[#1B365D] focus:ring-1 focus:ring-[#1B365D]" />
+                  <button type="submit" class="px-5 py-2.5 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold transition shrink-0">
+                    Search Catalog
+                  </button>
+                </form>
+
+                <!-- Clear CTA Buttons -->
+                <div class="mt-5 flex flex-wrap items-center gap-2.5">
+                  <button type="button" onclick="openAuthModal('login')" class="px-4 py-2 rounded bg-[#2B547E] hover:bg-[#1B365D] text-white text-xs sm:text-sm font-semibold transition">
+                    Access Student Portal
+                  </button>
+                  <button type="button" onclick="quickEnterRole('LIBRARIAN', 'LIB-001')" class="px-4 py-2 rounded border border-[#1B365D] bg-white hover:bg-slate-50 text-[#1B365D] text-xs sm:text-sm font-semibold transition">
+                    Librarian Admin Portal
+                  </button>
+                  <a href="#catalog" class="px-4 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium transition">
+                    Browse Catalog
+                  </a>
+                </div>
+              </div>
+
+              <!-- Right Column: Live Book Bank Overview Card -->
+              <div class="lg:col-span-5">
+                <div class="bg-white border border-[#D1D5DB] rounded-md p-5 sm:p-6 shadow-sm">
+                  <div class="flex items-center justify-between border-b border-[#D1D5DB] pb-3 mb-4">
+                    <h2 class="text-base font-bold text-[#1B365D] font-serif-academic">Live Book Bank Overview</h2>
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-[#9A7B2C]">Updated Daily</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3.5">
+                    <div class="p-3.5 bg-[#F5F6F8] border border-[#D1D5DB] rounded">
+                      <p class="text-xs text-slate-600 font-medium">Total Catalog Titles</p>
+                      <p class="text-2xl font-bold text-[#1B365D] mt-1">${totalTitles}</p>
+                    </div>
+                    <div class="p-3.5 bg-[#F5F6F8] border border-[#D1D5DB] rounded">
+                      <p class="text-xs text-slate-600 font-medium">Currently Available</p>
+                      <p class="text-2xl font-bold text-emerald-700 mt-1">${availableCount}</p>
+                    </div>
+                    <div class="p-3.5 bg-[#F5F6F8] border border-[#D1D5DB] rounded">
+                      <p class="text-xs text-slate-600 font-medium">Active Student Loans</p>
+                      <p class="text-2xl font-bold text-[#2B547E] mt-1">${activeLoans}</p>
+                    </div>
+                    <div class="p-3.5 bg-[#F5F6F8] border border-[#D1D5DB] rounded">
+                      <p class="text-xs text-slate-600 font-medium">Registered Students</p>
+                      <p class="text-2xl font-bold text-[#1B365D] mt-1">${totalStudents}</p>
+                    </div>
+                  </div>
+                  <div class="mt-4 pt-3.5 border-t border-[#E5E7EB] text-xs text-slate-600 space-y-1">
+                    <p><strong class="text-slate-800">Operating Hours:</strong> Mon–Fri, 8:00 AM – 5:00 PM &bull; Sat, 8:00 AM – 12:00 PM</p>
+                    <p><strong class="text-slate-800">Location:</strong> University Library &amp; Book Bank Office, SLSU Main Campus, Sogod</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Featured Book Catalog Preview Section -->
+        <section id="catalog" class="py-12 lg:py-16 bg-[#F5F6F8] border-b border-[#D1D5DB]">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+              <div>
+                <p class="text-xs font-semibold uppercase tracking-wider text-[#9A7B2C]">University Collection</p>
+                <h2 class="text-2xl font-bold text-[#1B365D] font-serif-academic mt-1">Featured Book Catalog</h2>
+                <p class="text-sm text-slate-600 mt-1">Search textbooks by title, author, ISBN, or course level and view availability.</p>
+              </div>
+              <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <input type="text" id="landingCatalogSearch" value="${esc(landingSearch)}" oninput="landingSearch=this.value; renderApp(); document.getElementById('landingCatalogSearch')?.focus();" placeholder="Filter catalog..." class="px-3.5 py-2 bg-white border border-[#D1D5DB] rounded text-sm sm:w-60 focus:outline-none focus:border-[#1B365D]" />
+                <div class="inline-flex rounded border border-[#D1D5DB] bg-white overflow-hidden text-xs font-semibold">
+                  ${['ALL', 'AVAILABLE', 'BORROWED'].map(st => `
+                    <button type="button" onclick="landingFilter='${st}'; renderApp();" class="px-3 py-2 transition ${landingFilter === st ? 'bg-[#1B365D] text-white' : 'text-slate-600 hover:bg-slate-50'}">
+                      ${st === 'ALL' ? 'All' : st.charAt(0) + st.slice(1).toLowerCase()}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr class="border-b border-[#D1D5DB] bg-[#F9FAFB] text-xs uppercase text-slate-600">
+                      <th class="py-3 px-4 font-semibold">Title</th>
+                      <th class="py-3 px-4 font-semibold">Author</th>
+                      <th class="py-3 px-4 font-semibold">ISBN</th>
+                      <th class="py-3 px-4 font-semibold">Year / Course Level</th>
+                      <th class="py-3 px-4 font-semibold">Status</th>
+                      <th class="py-3 px-4 font-semibold text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#E5E7EB]">
+                    ${filteredBooks.length === 0 ? `
+                      <tr><td colspan="6" class="py-8 text-center text-slate-500">No books match your search or filter.</td></tr>
+                    ` : filteredBooks.map(b => `
+                      <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-4 font-semibold text-[#1B365D]">${esc(b.title)}</td>
+                        <td class="py-3 px-4 text-slate-700">${esc(b.author)}</td>
+                        <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(b.isbn)}</td>
+                        <td class="py-3 px-4 text-slate-600">${esc(b.category || 'General')}</td>
+                        <td class="py-3 px-4">${badge(b.status)}</td>
+                        <td class="py-3 px-4 text-right">
+                          <button type="button" onclick="openBookDetailsModal('${b.bookId}')" class="px-3 py-1.5 rounded border border-[#D1D5DB] bg-white hover:border-[#1B365D] text-[#1B365D] text-xs font-semibold transition">
+                            View Details
+                          </button>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- How Circulation Works Section -->
+        <section id="workflow" class="py-12 lg:py-16 bg-white border-b border-[#D1D5DB]">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="mb-8">
+              <p class="text-xs font-semibold uppercase tracking-wider text-[#9A7B2C]">Circulation Process</p>
+              <h2 class="text-2xl font-bold text-[#1B365D] font-serif-academic mt-1">How Circulation Works</h2>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              ${[
+                { num: '1', title: 'Register & Browse Catalog', desc: 'Students create an account, search available textbooks, and inspect details.' },
+                { num: '2', title: 'Submit Borrow Request', desc: 'Requests enter the review queue where librarians check book availability and student eligibility.' },
+                { num: '3', title: 'Book Issuance & Renewals', desc: 'Approved requests create a borrow record, update status to BORROWED, and support due-date renewal requests.' },
+                { num: '4', title: 'Return Inspection & Fine Settlement', desc: 'Returned books are inspected (GOOD, DAMAGED, or LOST) with automatic fine calculation for late, damaged, or lost items.' }
+              ].map(step => `
+                <div class="p-5 bg-[#F9FAFB] border border-[#D1D5DB] rounded-md flex flex-col">
+                  <div class="w-8 h-8 rounded bg-[#1B365D] text-white font-serif-academic font-bold text-sm flex items-center justify-center mb-3">${step.num}</div>
+                  <h3 class="text-base font-bold text-[#1B365D] font-serif-academic">${step.title}</h3>
+                  <p class="text-sm text-slate-600 mt-2 leading-relaxed">${step.desc}</p>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </section>
+
+        <!-- Book Bank Lending Policies Section -->
+        <section id="policies" class="py-12 lg:py-16 bg-[#F5F6F8]">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="mb-8">
+              <p class="text-xs font-semibold uppercase tracking-wider text-[#9A7B2C]">Institutional Guidelines</p>
+              <h2 class="text-2xl font-bold text-[#1B365D] font-serif-academic mt-1">Book Bank Lending Policies</h2>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div class="bg-white border border-[#D1D5DB] rounded-md p-6">
+                <h3 class="text-base font-bold text-[#1B365D] font-serif-academic border-b border-[#E5E7EB] pb-2.5 mb-3">Eligibility Rules</h3>
+                <p class="text-sm text-slate-600 leading-relaxed">
+                  Borrowing privileges are granted to officially registered students with an <strong>active account</strong> and <strong>no unpaid fine balances</strong>. Suspended accounts or accounts with pending fines cannot be issued new textbooks until cleared.
+                </p>
+              </div>
+              <div class="bg-white border border-[#D1D5DB] rounded-md p-6">
+                <h3 class="text-base font-bold text-[#1B365D] font-serif-academic border-b border-[#E5E7EB] pb-2.5 mb-3">Loan &amp; Renewal Terms</h3>
+                <p class="text-sm text-slate-600 leading-relaxed">
+                  Approved textbooks are issued for a standard <strong>14-day loan period</strong>. Students holding an active loan may submit a renewal request for a <strong>7-day extension</strong>, subject to review and approval by the Librarian Admin.
+                </p>
+              </div>
+              <div class="bg-white border border-[#D1D5DB] rounded-md p-6">
+                <h3 class="text-base font-bold text-[#1B365D] font-serif-academic border-b border-[#E5E7EB] pb-2.5 mb-3">Return &amp; Fine Schedule</h3>
+                <ul class="text-sm text-slate-600 space-y-1.5">
+                  <li class="flex justify-between"><span>Overdue Daily Rate</span><strong class="text-slate-800">₱10.00 / day</strong></li>
+                  <li class="flex justify-between"><span>Damaged Textbook Fee</span><strong class="text-slate-800">₱250.00</strong></li>
+                  <li class="flex justify-between"><span>Lost Book Replacement</span><strong class="text-slate-800">₱800.00</strong></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Clean Academic Footer -->
+        <footer class="bg-[#1B365D] text-slate-200 border-t border-[#122644] py-6 mt-auto">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
+            <p class="text-center md:text-left leading-relaxed">
+              Book Bank Management System &mdash; Southern Leyte State University &ndash; Main Campus (BSIT 3A, Group 2: Maria Kristine P. Cotanda, Jessel Capin, Quevenn F. Endico, Marjhon Humamoy, Kent Lester B. Zabala)
+            </p>
+            <button type="button" onclick="confirmResetDemo()" class="text-slate-300 hover:text-white underline underline-offset-2 shrink-0">
+              Reset Demo
+            </button>
+          </div>
+        </footer>
+      `;
+    }
+
+    function handleLandingSearchSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('heroSearchInput');
+      landingSearch = input ? input.value : '';
+      renderApp();
+      const el = document.getElementById('catalog');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function openBookDetailsModal(bookId) {
+      const book = getBook(bookId);
+      if (!book) return;
+      const user = getCurrentUser();
+      const isStudent = currentSession && currentSession.role === 'STUDENT';
+
+      const body = `
+        <div class="space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-xs font-mono text-slate-500">${esc(book.bookId)}</p>
+              <h4 class="text-lg font-bold text-[#1B365D] font-serif-academic mt-0.5">${esc(book.title)}</h4>
+            </div>
+            ${badge(book.status)}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-[#E5E7EB]">
+            <div>
+              <p class="text-xs text-slate-500">Author(s)</p>
+              <p class="font-medium text-slate-800">${esc(book.author)}</p>
+            </div>
+            <div>
+              <p class="text-xs text-slate-500">ISBN</p>
+              <p class="font-mono text-slate-800">${esc(book.isbn)}</p>
+            </div>
+            <div>
+              <p class="text-xs text-slate-500">Year / Course Level</p>
+              <p class="font-medium text-slate-800">${esc(book.category || 'General')}</p>
+            </div>
+            <div>
+              <p class="text-xs text-slate-500">Loan Term</p>
+              <p class="font-medium text-slate-800">14 Calendar Days</p>
+            </div>
+          </div>
+          ${!isStudent ? `
+            <p class="text-xs text-slate-600 bg-[#F5F6F8] p-3 rounded border border-[#D1D5DB]">
+              Sign in with a registered Student account to submit a borrow request for this textbook.
+            </p>
+          ` : ''}
+        </div>
+      `;
+
+      let actionBtn = '';
+      if (isStudent) {
+        const disabled = book.status !== 'AVAILABLE';
+        actionBtn = `
+          <button type="button" onclick="submitBorrowRequest('${book.bookId}'); closeModal();" ${disabled ? 'disabled' : ''} class="px-4 py-2 rounded text-sm font-semibold transition ${disabled ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-[#1B365D] hover:bg-[#142947] text-white'}">
+            ${disabled ? 'Currently Unavailable' : 'Submit Borrow Request'}
+          </button>
+        `;
+      } else {
+        actionBtn = `
+          <button type="button" onclick="openAuthModal('login')" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold">
+            Sign In to Borrow
+          </button>
+        `;
+      }
+
+      openModal('Book Details', body, `
+        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium">Close</button>
+        ${actionBtn}
+      `);
+    }
+
+    /***************************************************************************
+     * 5. PART 2 — AUTHENTICATION MODAL (SIGN IN & STUDENT REGISTRATION)
+     ***************************************************************************/
+    function openAuthModal(tab = 'login') {
+      const isLogin = tab === 'login';
+      const body = `
+        <div class="flex border-b border-[#D1D5DB] mb-4">
+          <button type="button" onclick="openAuthModal('login')" class="px-4 py-2 text-sm font-semibold border-b-2 ${isLogin ? 'border-[#1B365D] text-[#1B365D]' : 'border-transparent text-slate-500 hover:text-slate-800'}">Sign In</button>
+          <button type="button" onclick="openAuthModal('register')" class="px-4 py-2 text-sm font-semibold border-b-2 ${!isLogin ? 'border-[#1B365D] text-[#1B365D]' : 'border-transparent text-slate-500 hover:text-slate-800'}">Register Student Account</button>
+        </div>
+
+        ${isLogin ? `
+          <form id="signInForm" onsubmit="handleSignIn(event)" class="space-y-3.5">
+            <div>
+              <label for="loginEmail" class="block text-xs font-semibold text-slate-700 mb-1">University Email</label>
+              <input type="email" id="loginEmail" required placeholder="name@slsu.edu.ph" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+            </div>
+            <div>
+              <label for="loginPassword" class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+              <input type="password" id="loginPassword" required placeholder="Enter password" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+            </div>
+          </form>
+
+          <!-- Quick Demo Access Panel -->
+          <div class="mt-5 pt-4 border-t border-[#E5E7EB]">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2.5">Quick Demo Access</p>
+            <div class="space-y-2">
+              <button type="button" onclick="quickEnterRole('LIBRARIAN', 'LIB-001')" class="w-full text-left px-3 py-2 rounded border border-[#D1D5DB] bg-[#F9FAFB] hover:border-[#1B365D] hover:bg-white transition flex items-center justify-between">
+                <div>
+                  <p class="text-xs font-bold text-[#1B365D]">Librarian Admin &mdash; Elena R. Morales</p>
+                  <p class="text-[11px] text-slate-500">Staff ID: LIB-001 &bull; Head Librarian</p>
+                </div>
+                <span class="text-xs font-semibold text-[#2B547E]">Enter &rarr;</span>
+              </button>
+              <button type="button" onclick="quickEnterRole('STUDENT', '2024-001')" class="w-full text-left px-3 py-2 rounded border border-[#D1D5DB] bg-[#F9FAFB] hover:border-[#1B365D] hover:bg-white transition flex items-center justify-between">
+                <div>
+                  <p class="text-xs font-bold text-[#1B365D]">Student &mdash; Kent Lester B. Zabala</p>
+                  <p class="text-[11px] text-slate-500">2024-001 &bull; BSIT 3A &bull; Active &amp; Eligible</p>
+                </div>
+                <span class="text-xs font-semibold text-[#2B547E]">Enter &rarr;</span>
+              </button>
+              <button type="button" onclick="quickEnterRole('STUDENT', '2024-002')" class="w-full text-left px-3 py-2 rounded border border-[#D1D5DB] bg-[#F9FAFB] hover:border-[#1B365D] hover:bg-white transition flex items-center justify-between">
+                <div>
+                  <p class="text-xs font-bold text-[#1B365D]">Student &mdash; Maria Kristine P. Cotanda</p>
+                  <p class="text-[11px] text-slate-500">2024-002 &bull; BSIT 3A &bull; Active &amp; Overdue Loan</p>
+                </div>
+                <span class="text-xs font-semibold text-[#2B547E]">Enter &rarr;</span>
+              </button>
+              <button type="button" onclick="quickEnterRole('STUDENT', '2024-005')" class="w-full text-left px-3 py-2 rounded border border-[#D1D5DB] bg-[#F9FAFB] hover:border-[#1B365D] hover:bg-white transition flex items-center justify-between">
+                <div>
+                  <p class="text-xs font-bold text-[#1B365D]">Student &mdash; Marjhon Humamoy (Inactive)</p>
+                  <p class="text-[11px] text-slate-500">2024-005 &bull; BSIT 3A &bull; Suspended / Unpaid Fine</p>
+                </div>
+                <span class="text-xs font-semibold text-[#2B547E]">Enter &rarr;</span>
+              </button>
+            </div>
+          </div>
+        ` : `
+          <form id="registerForm" onsubmit="handleRegister(event)" class="space-y-3">
+            <div>
+              <label for="regName" class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+              <input type="text" id="regName" required placeholder="First Name M.I. Last Name" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="regStudentId" class="block text-xs font-semibold text-slate-700 mb-1">Student ID</label>
+                <input type="text" id="regStudentId" required placeholder="e.g., 2024-1006" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+              </div>
+              <div>
+                <label for="regGradeLevel" class="block text-xs font-semibold text-slate-700 mb-1">Grade / Year Level</label>
+                <input type="text" id="regGradeLevel" required placeholder="e.g., BSIT 3A" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+              </div>
+            </div>
+            <div>
+              <label for="regEmail" class="block text-xs font-semibold text-slate-700 mb-1">University Email</label>
+              <input type="email" id="regEmail" required placeholder="student@slsu.edu.ph" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+            </div>
+            <div>
+              <label for="regPassword" class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+              <input type="password" id="regPassword" required minlength="6" placeholder="Minimum 6 characters" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+            </div>
+          </form>
+        `}
+      `;
+
+      const footer = `
+        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium">Cancel</button>
+        ${isLogin
+          ? `<button type="submit" form="signInForm" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold">Sign In</button>`
+          : `<button type="submit" form="registerForm" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold">Create Account</button>`
+        }
+      `;
+      openModal(isLogin ? 'Portal Sign In' : 'Register Student Account', body, footer);
+    }
+
+    function quickEnterRole(role, id) {
+      saveSession({ role, id });
+      viewMode = 'portal';
+      activeTab = role === 'LIBRARIAN' ? 'admin-overview' : 'student-dashboard';
+      closeModal();
+      renderApp();
+      const user = getCurrentUser();
+      if (user) showToast(`Signed in as ${user.name}.`, 'success');
+    }
+
+    function handleSignIn(e) {
+      e.preventDefault();
+      const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+      const pw = document.getElementById('loginPassword').value;
+
+      const lib = state.librarians.find(l => l.email.toLowerCase() === email && l.passwordHash === pw);
+      if (lib) {
+        quickEnterRole('LIBRARIAN', lib.staffId);
+        return;
+      }
+      const stu = state.students.find(s => s.email.toLowerCase() === email && s.passwordHash === pw);
+      if (stu) {
+        quickEnterRole('STUDENT', stu.studentId);
+        return;
+      }
+      showToast('Invalid email or password.', 'error');
+    }
+
+    function handleRegister(e) {
+      e.preventDefault();
+      const name = document.getElementById('regName').value.trim();
+      const studentId = document.getElementById('regStudentId').value.trim();
+      const gradeLevel = document.getElementById('regGradeLevel').value.trim();
+      const email = document.getElementById('regEmail').value.trim().toLowerCase();
+      const passwordHash = document.getElementById('regPassword').value;
+
+      if (state.students.some(s => s.email.toLowerCase() === email)) {
+        showToast('This email address is already registered.', 'error');
+        return;
+      }
+      if (state.students.some(s => s.studentId.toLowerCase() === studentId.toLowerCase())) {
+        showToast('This Student ID is already registered.', 'error');
+        return;
+      }
+
+      const userId = nextId('USR', [...state.students, ...state.librarians], 'userId');
+      state.students.push({
+        userId,
+        studentId,
+        name,
+        email,
+        passwordHash,
+        gradeLevel,
+        isActive: true
+      });
+      addNotification(studentId, `Welcome to the SLSU Book Bank Management System, ${name}. Your account (${studentId}) is now active.`);
+      saveState();
+      quickEnterRole('STUDENT', studentId);
+    }
+
+    /***************************************************************************
+     * 6. PORTAL SHELL (STUDENT PORTAL & LIBRARIAN ADMIN DASHBOARD)
+     ***************************************************************************/
+    function renderPortalShell() {
+      const user = getCurrentUser();
+      const isLib = currentSession.role === 'LIBRARIAN';
+
+      let navItems = [];
+      let contentHtml = '';
+
+      if (!isLib) {
+        const myActiveLoans = state.borrowRecords.filter(r => r.studentId === user.studentId && !r.returnDate).length;
+        const myUnread = state.notifications.filter(n => n.studentId === user.studentId && !n.read).length;
+        const myUnpaid = getUnpaidFines(user.studentId).length;
+        navItems = [
+          { id: 'student-dashboard', label: 'Dashboard Overview' },
+          { id: 'student-catalog', label: 'Browse & Search Books' },
+          { id: 'student-history', label: 'Borrowing Status & History', badge: myActiveLoans },
+          { id: 'student-fines', label: 'Fines & Balances', badge: myUnpaid, alert: myUnpaid > 0 },
+          { id: 'student-notifications', label: 'Notifications', badge: myUnread, alert: myUnread > 0 }
+        ];
+        contentHtml = renderStudentContent(user);
+      } else {
+        const pendingBorrow = state.borrowRequests.filter(r => r.status === 'PENDING').length;
+        const pendingRenew = state.renewalRequests.filter(r => r.status === 'PENDING').length;
+        const activeLoans = state.borrowRecords.filter(r => !r.returnDate).length;
+        const unpaidFines = state.fines.filter(f => f.status === 'UNPAID').length;
+        navItems = [
+          { id: 'admin-overview', label: 'Overview' },
+          { id: 'admin-borrow-requests', label: 'Review Borrow Requests', badge: pendingBorrow, alert: pendingBorrow > 0 },
+          { id: 'admin-renewal-requests', label: 'Review Renewal Requests', badge: pendingRenew, alert: pendingRenew > 0 },
+          { id: 'admin-returns', label: 'Process Book Returns', badge: activeLoans },
+          { id: 'admin-fines', label: 'Fine Payments', badge: unpaidFines, alert: unpaidFines > 0 },
+          { id: 'admin-catalog', label: 'Manage Book Catalog' },
+          { id: 'admin-students', label: 'Manage Student Accounts' },
+          { id: 'admin-reports', label: 'Generate Reports' }
+        ];
+        contentHtml = renderAdminContent(user);
+      }
+
+      return `
+        <!-- Top Portal Header -->
+        <header class="bg-[#1B365D] text-white border-b-2 border-[#9A7B2C] sticky top-0 z-30 no-print">
+          <div class="px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+              <button type="button" onclick="toggleMobileSidebar()" class="lg:hidden p-1.5 rounded hover:bg-white/10" aria-label="Menu">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+              </button>
+              <div class="truncate">
+                <span class="block text-sm sm:text-base font-bold font-serif-academic leading-tight truncate">Book Bank Management System</span>
+                <span class="block text-[11px] text-slate-300 leading-tight">${isLib ? 'Librarian Admin Dashboard' : 'Student Lending Portal'}</span>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3 shrink-0">
+              <div class="hidden sm:block text-right">
+                <p class="text-xs font-semibold text-white leading-tight">${esc(user.name)}</p>
+                <p class="text-[11px] text-slate-300 leading-tight">
+                  ${isLib ? `${esc(user.staffId)} &bull; ${esc(user.position)}` : `${esc(user.studentId)} &bull; ${esc(user.gradeLevel)}`}
+                </p>
+              </div>
+              <button type="button" onclick="goHome()" class="px-3 py-1.5 rounded border border-white/30 hover:bg-white/10 text-xs font-medium transition">
+                Return to Home
+              </button>
+              <button type="button" onclick="signOut()" class="px-3 py-1.5 rounded bg-white text-[#1B365D] hover:bg-slate-100 text-xs font-semibold transition">
+                Sign Out
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Sidebar + Main Workspace -->
+        <div class="flex-1 flex relative">
+          <!-- Mobile Backdrop -->
+          <div id="portalSidebarBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/40 z-20 hidden lg:hidden no-print"></div>
+
+          <!-- Left Navigation Sidebar -->
+          <aside id="portalSidebar" class="fixed lg:static inset-y-0 left-0 top-16 lg:top-0 w-64 bg-white border-r border-[#D1D5DB] z-20 transform -translate-x-full lg:translate-x-0 transition-transform duration-200 flex flex-col justify-between no-print">
+            <div class="p-3 space-y-1 overflow-y-auto">
+              <p class="px-3 pt-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                ${isLib ? 'Administration' : 'Student Menu'}
+              </p>
+              ${navItems.map(item => `
+                <button type="button" onclick="setTab('${item.id}')" class="w-full flex items-center justify-between px-3 py-2.5 rounded text-sm font-medium transition ${activeTab === item.id ? 'bg-[#1B365D] text-white' : 'text-slate-700 hover:bg-[#F5F6F8] hover:text-[#1B365D]'}">
+                  <span class="truncate">${item.label}</span>
+                  ${item.badge > 0 ? `
+                    <span class="ml-2 px-1.5 py-0.5 rounded text-[11px] font-bold ${activeTab === item.id ? 'bg-white text-[#1B365D]' : (item.alert ? 'bg-red-100 text-red-800' : 'bg-slate-200 text-slate-700')}">${item.badge}</span>
+                  ` : ''}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="p-4 border-t border-[#E5E7EB] text-[11px] text-slate-500">
+              <p class="font-semibold text-slate-700">SLSU Main Campus</p>
+              <p>Academic Year 2026–2027</p>
+              <button type="button" onclick="confirmResetDemo()" class="mt-2 text-slate-500 hover:text-[#1B365D] underline">Reset Demo Data</button>
+            </div>
+          </aside>
+
+          <!-- Main Content Canvas -->
+          <main class="flex-1 p-4 sm:p-6 lg:p-8 min-w-0 overflow-x-hidden">
+            <div class="max-w-6xl mx-auto">
+              ${contentHtml}
+            </div>
+          </main>
+        </div>
+      `;
+    }
+
+    /***************************************************************************
+     * 7. PART 3 — STUDENT PORTAL VIEWS & ACTIONS
+     ***************************************************************************/
+    function renderStudentContent(student) {
+      switch (activeTab) {
+        case 'student-catalog': return renderStudentCatalog(student);
+        case 'student-history': return renderStudentHistory(student);
+        case 'student-fines': return renderStudentFines(student);
+        case 'student-notifications': return renderStudentNotifications(student);
+        default: return renderStudentDashboard(student);
+      }
+    }
+
+    function renderStudentDashboard(student) {
+      const activeLoans = state.borrowRecords.filter(r => r.studentId === student.studentId && !r.returnDate);
+      const pendingReqs = state.borrowRequests.filter(r => r.studentId === student.studentId && r.status === 'PENDING');
+      const unreadNotifs = state.notifications.filter(n => n.studentId === student.studentId && !n.read);
+      const unpaidFines = getUnpaidFines(student.studentId);
+      const unpaidTotal = unpaidFines.reduce((sum, f) => sum + Number(f.amount), 0);
+      const elig = verifyStudentEligibility(student.studentId);
+      const recentNotifs = state.notifications.filter(n => n.studentId === student.studentId).slice(0, 4);
+
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#D1D5DB] pb-4">
+            <div>
+              <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Welcome, ${esc(student.name)}</h1>
+              <p class="text-sm text-slate-600 mt-0.5">Student ID: ${esc(student.studentId)} &bull; ${esc(student.gradeLevel)} &bull; Borrowing Eligibility: ${badge(elig.eligible ? 'ELIGIBLE' : 'INACTIVE')}</p>
+            </div>
+            <button type="button" onclick="setTab('student-catalog')" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold self-start sm:self-auto">
+              Browse Books
+            </button>
+          </div>
+
+          ${!elig.eligible ? `
+            <div class="p-4 bg-red-50 border border-red-200 rounded-md text-sm text-red-800">
+              <strong>Borrowing Restricted:</strong> ${esc(elig.reason)}. Please coordinate with the Book Bank Librarian to restore borrowing eligibility.
+            </div>
+          ` : ''}
+
+          <!-- KPI Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white border border-[#D1D5DB] rounded-md p-4">
+              <p class="text-xs font-medium text-slate-500">Active Loans</p>
+              <p class="text-2xl font-bold text-[#1B365D] mt-1">${activeLoans.length}</p>
+            </div>
+            <div class="bg-white border border-[#D1D5DB] rounded-md p-4">
+              <p class="text-xs font-medium text-slate-500">Pending Requests</p>
+              <p class="text-2xl font-bold text-[#2B547E] mt-1">${pendingReqs.length}</p>
+            </div>
+            <div class="bg-white border border-[#D1D5DB] rounded-md p-4">
+              <p class="text-xs font-medium text-slate-500">Unread Notifications</p>
+              <p class="text-2xl font-bold text-[#1B365D] mt-1">${unreadNotifs.length}</p>
+            </div>
+            <div class="bg-white border border-[#D1D5DB] rounded-md p-4">
+              <p class="text-xs font-medium text-slate-500">Unpaid Fines</p>
+              <p class="text-2xl font-bold ${unpaidTotal > 0 ? 'text-red-700' : 'text-emerald-700'} mt-1">₱${unpaidTotal.toFixed(2)}</p>
+            </div>
+          </div>
+
+          <!-- Active Loans Summary -->
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-[#D1D5DB] bg-[#F9FAFB] flex items-center justify-between">
+              <h2 class="text-sm font-bold text-[#1B365D] font-serif-academic">Active Borrowed Books</h2>
+              <button type="button" onclick="setTab('student-history')" class="text-xs font-semibold text-[#2B547E] hover:underline">View All &rarr;</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#E5E7EB] text-xs uppercase text-slate-500 bg-white">
+                    <th class="py-2.5 px-4 font-semibold">Book Title</th>
+                    <th class="py-2.5 px-4 font-semibold">Issue Date</th>
+                    <th class="py-2.5 px-4 font-semibold">Due Date</th>
+                    <th class="py-2.5 px-4 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${activeLoans.length === 0 ? `
+                    <tr><td colspan="4" class="py-6 text-center text-slate-500">You have no active borrowed textbooks.</td></tr>
+                  ` : activeLoans.map(rec => {
+                    const bk = getBook(rec.bookId);
+                    const overdue = isRecordOverdue(rec);
+                    return `
+                      <tr>
+                        <td class="py-3 px-4 font-medium text-[#1B365D]">${esc(bk ? bk.title : rec.bookId)}</td>
+                        <td class="py-3 px-4 text-slate-600">${esc(rec.issueDate)}</td>
+                        <td class="py-3 px-4 font-medium ${overdue ? 'text-red-700' : 'text-slate-700'}">${esc(rec.dueDate)}</td>
+                        <td class="py-3 px-4">${overdue ? badge('OVERDUE') : badge('BORROWED')}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Recent Notifications -->
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-[#D1D5DB] bg-[#F9FAFB] flex items-center justify-between">
+              <h2 class="text-sm font-bold text-[#1B365D] font-serif-academic">Recent Notifications</h2>
+              <button type="button" onclick="setTab('student-notifications')" class="text-xs font-semibold text-[#2B547E] hover:underline">View All &rarr;</button>
+            </div>
+            <div class="divide-y divide-[#E5E7EB]">
+              ${recentNotifs.length === 0 ? `
+                <p class="p-5 text-sm text-slate-500 text-center">No notifications yet.</p>
+              ` : recentNotifs.map(n => `
+                <div class="px-5 py-3 flex items-start justify-between gap-4 ${n.read ? 'bg-white' : 'bg-blue-50/40'}">
+                  <p class="text-sm text-slate-700">${esc(n.message)}</p>
+                  <span class="text-xs text-slate-400 shrink-0">${esc(n.date)}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStudentCatalog(student) {
+      const q = portalSearch.trim().toLowerCase();
+      const filtered = state.books.filter(b => {
+        const matchSt = portalBookFilter === 'ALL' || b.status === portalBookFilter;
+        const matchQ = !q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q) || b.isbn.toLowerCase().includes(q);
+        return matchSt && matchQ;
+      });
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#D1D5DB] pb-4">
+            <div>
+              <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Browse &amp; Search Books</h1>
+              <p class="text-sm text-slate-600 mt-0.5">Inspect textbook availability and submit borrow requests.</p>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input type="text" id="studentCatalogSearch" value="${esc(portalSearch)}" oninput="portalSearch=this.value; renderApp(); document.getElementById('studentCatalogSearch')?.focus();" placeholder="Search title, author, ISBN..." class="px-3 py-2 bg-white border border-[#D1D5DB] rounded text-sm sm:w-60 focus:outline-none focus:border-[#1B365D]" />
+              <select onchange="portalBookFilter=this.value; renderApp();" class="px-3 py-2 bg-white border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]">
+                ${['ALL', 'AVAILABLE', 'BORROWED', 'DAMAGED', 'LOST'].map(s => `<option value="${s}" ${portalBookFilter === s ? 'selected' : ''}>${s === 'ALL' ? 'All Statuses' : s}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#D1D5DB] bg-[#F9FAFB] text-xs uppercase text-slate-600">
+                    <th class="py-3 px-4 font-semibold">Title &amp; Author</th>
+                    <th class="py-3 px-4 font-semibold">ISBN</th>
+                    <th class="py-3 px-4 font-semibold">Course Level</th>
+                    <th class="py-3 px-4 font-semibold">Status</th>
+                    <th class="py-3 px-4 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="5" class="py-8 text-center text-slate-500">No books found.</td></tr>
+                  ` : filtered.map(b => {
+                    const hasPending = state.borrowRequests.some(r => r.studentId === student.studentId && r.bookId === b.bookId && r.status === 'PENDING');
+                    const canRequest = b.status === 'AVAILABLE' && !hasPending;
+                    return `
+                      <tr class="hover:bg-slate-50">
+                        <td class="py-3 px-4">
+                          <p class="font-semibold text-[#1B365D]">${esc(b.title)}</p>
+                          <p class="text-xs text-slate-500">${esc(b.author)}</p>
+                        </td>
+                        <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(b.isbn)}</td>
+                        <td class="py-3 px-4 text-slate-600">${esc(b.category || 'General')}</td>
+                        <td class="py-3 px-4">${badge(b.status)}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                          <button type="button" onclick="openBookDetailsModal('${b.bookId}')" class="px-2.5 py-1.5 rounded border border-[#D1D5DB] text-slate-700 hover:border-[#1B365D] text-xs font-medium">Details</button>
+                          <button type="button" onclick="submitBorrowRequest('${b.bookId}')" ${!canRequest ? 'disabled' : ''} class="px-2.5 py-1.5 rounded text-xs font-semibold ${canRequest ? 'bg-[#1B365D] hover:bg-[#142947] text-white' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+                            ${hasPending ? 'Requested' : 'Borrow'}
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function submitBorrowRequest(bookId) {
+      const student = getCurrentUser();
+      if (!student || currentSession.role !== 'STUDENT') return;
+      const book = getBook(bookId);
+      if (!book || book.status !== 'AVAILABLE') {
+        showToast('This textbook is currently unavailable.', 'warning');
+        return;
+      }
+      const dup = state.borrowRequests.some(r => r.studentId === student.studentId && r.bookId === bookId && r.status === 'PENDING');
+      if (dup) {
+        showToast('You already have a pending borrow request for this book.', 'warning');
+        return;
+      }
+      const reqId = nextId('REQ', state.borrowRequests, 'requestId');
+      state.borrowRequests.unshift({
+        requestId: reqId,
+        studentId: student.studentId,
+        bookId,
+        requestDate: TODAY_ISO,
+        status: 'PENDING',
+        remarks: ''
+      });
+      addNotification(student.studentId, `Request Submitted: Borrow request ${reqId} for "${book.title}" has been sent to the Librarian for review.`);
+      saveState();
+      renderApp();
+      showToast(`Borrow request ${reqId} submitted.`, 'success');
+    }
+
+    function renderStudentHistory(student) {
+      const activeLoans = state.borrowRecords.filter(r => r.studentId === student.studentId && !r.returnDate);
+      const completedLoans = state.borrowRecords.filter(r => r.studentId === student.studentId && r.returnDate);
+      const myBorrowReqs = state.borrowRequests.filter(r => r.studentId === student.studentId);
+      const myRenewalReqs = state.renewalRequests.filter(r => r.studentId === student.studentId);
+
+      return `
+        <div class="space-y-6">
+          <div class="border-b border-[#D1D5DB] pb-4">
+            <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Borrowing Status &amp; History</h1>
+            <p class="text-sm text-slate-600 mt-0.5">Manage active textbook loans, request due-date renewals, and review past records.</p>
+          </div>
+
+          <!-- 1. Active Loans -->
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-[#D1D5DB] bg-[#F9FAFB]">
+              <h2 class="text-sm font-bold text-[#1B365D] font-serif-academic">Active Loans (${activeLoans.length})</h2>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#E5E7EB] text-xs uppercase text-slate-500">
+                    <th class="py-2.5 px-4 font-semibold">Record ID</th>
+                    <th class="py-2.5 px-4 font-semibold">Book Title</th>
+                    <th class="py-2.5 px-4 font-semibold">Issue Date</th>
+                    <th class="py-2.5 px-4 font-semibold">Due Date</th>
+                    <th class="py-2.5 px-4 font-semibold">Status</th>
+                    <th class="py-2.5 px-4 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${activeLoans.length === 0 ? `
+                    <tr><td colspan="6" class="py-6 text-center text-slate-500">No active loans.</td></tr>
+                  ` : activeLoans.map(rec => {
+                    const bk = getBook(rec.bookId);
+                    const overdue = isRecordOverdue(rec);
+                    const hasPendingRen = state.renewalRequests.some(rr => rr.recordId === rec.recordId && rr.status === 'PENDING');
+                    return `
+                      <tr>
+                        <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(rec.recordId)}</td>
+                        <td class="py-3 px-4 font-semibold text-[#1B365D]">${esc(bk ? bk.title : rec.bookId)}</td>
+                        <td class="py-3 px-4 text-slate-600">${esc(rec.issueDate)}</td>
+                        <td class="py-3 px-4 font-medium ${overdue ? 'text-red-700' : 'text-slate-800'}">${esc(rec.dueDate)}</td>
+                        <td class="py-3 px-4">${overdue ? badge('OVERDUE') : badge('BORROWED')}</td>
+                        <td class="py-3 px-4 text-right">
+                          <button type="button" onclick="openRenewalModal('${rec.recordId}')" ${hasPendingRen ? 'disabled' : ''} class="px-3 py-1.5 rounded text-xs font-semibold ${hasPendingRen ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-[#2B547E] hover:bg-[#1B365D] text-white'}">
+                            ${hasPendingRen ? 'Renewal Pending' : 'Request Renewal'}
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 2. Borrow & Renewal Requests -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-[#D1D5DB] bg-[#F9FAFB]">
+                <h2 class="text-sm font-bold text-[#1B365D] font-serif-academic">Borrow Requests (${myBorrowReqs.length})</h2>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr class="border-b border-[#E5E7EB] text-xs uppercase text-slate-500">
+                      <th class="py-2.5 px-4 font-semibold">Book</th>
+                      <th class="py-2.5 px-4 font-semibold">Date</th>
+                      <th class="py-2.5 px-4 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#E5E7EB]">
+                    ${myBorrowReqs.length === 0 ? `
+                      <tr><td colspan="3" class="py-6 text-center text-slate-500">No borrow requests.</td></tr>
+                    ` : myBorrowReqs.map(r => {
+                      const bk = getBook(r.bookId);
+                      return `
+                        <tr>
+                          <td class="py-3 px-4">
+                            <p class="font-medium text-slate-800">${esc(bk ? bk.title : r.bookId)}</p>
+                            ${r.remarks ? `<p class="text-xs text-slate-500 mt-0.5">Remarks: ${esc(r.remarks)}</p>` : ''}
+                          </td>
+                          <td class="py-3 px-4 text-xs text-slate-600">${esc(r.requestDate)}</td>
+                          <td class="py-3 px-4">${badge(r.status)}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-[#D1D5DB] bg-[#F9FAFB]">
+                <h2 class="text-sm font-bold text-[#1B365D] font-serif-academic">Renewal Requests (${myRenewalReqs.length})</h2>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr class="border-b border-[#E5E7EB] text-xs uppercase text-slate-500">
+                      <th class="py-2.5 px-4 font-semibold">Record / Book</th>
+                      <th class="py-2.5 px-4 font-semibold">New Due Date</th>
+                      <th class="py-2.5 px-4 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#E5E7EB]">
+                    ${myRenewalReqs.length === 0 ? `
+                      <tr><td colspan="3" class="py-6 text-center text-slate-500">No renewal requests.</td></tr>
+                    ` : myRenewalReqs.map(rr => {
+                      const rec = state.borrowRecords.find(x => x.recordId === rr.recordId);
+                      const bk = rec ? getBook(rec.bookId) : null;
+                      return `
+                        <tr>
+                          <td class="py-3 px-4">
+                            <p class="font-medium text-slate-800">${esc(bk ? bk.title : rr.recordId)}</p>
+                            <p class="text-xs font-mono text-slate-500">${esc(rr.renewalId)}</p>
+                          </td>
+                          <td class="py-3 px-4 text-xs text-slate-700">${esc(rr.newDueDate)}</td>
+                          <td class="py-3 px-4">${badge(rr.status)}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Completed Loan History -->
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-[#D1D5DB] bg-[#F9FAFB]">
+              <h2 class="text-sm font-bold text-[#1B365D] font-serif-academic">Completed Loan History (${completedLoans.length})</h2>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#E5E7EB] text-xs uppercase text-slate-500">
+                    <th class="py-2.5 px-4 font-semibold">Book Title</th>
+                    <th class="py-2.5 px-4 font-semibold">Issue Date</th>
+                    <th class="py-2.5 px-4 font-semibold">Return Date</th>
+                    <th class="py-2.5 px-4 font-semibold">Return Condition</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${completedLoans.length === 0 ? `
+                    <tr><td colspan="4" class="py-6 text-center text-slate-500">No completed loans yet.</td></tr>
+                  ` : completedLoans.map(rec => {
+                    const bk = getBook(rec.bookId);
+                    return `
+                      <tr>
+                        <td class="py-3 px-4 font-medium text-slate-800">${esc(bk ? bk.title : rec.bookId)}</td>
+                        <td class="py-3 px-4 text-slate-600">${esc(rec.issueDate)}</td>
+                        <td class="py-3 px-4 text-slate-600">${esc(rec.returnDate)}</td>
+                        <td class="py-3 px-4">${badge(rec.returnCondition)}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openRenewalModal(recordId) {
+      const rec = state.borrowRecords.find(r => r.recordId === recordId);
+      if (!rec) return;
+      const bk = getBook(rec.bookId);
+      const suggested = addDays(rec.dueDate, 7);
+
+      openModal(
+        'Request Book Renewal',
+        `
+          <form id="renewalForm" onsubmit="submitRenewalRequest(event, '${recordId}')" class="space-y-3.5">
+            <div class="p-3 bg-[#F5F6F8] border border-[#D1D5DB] rounded text-xs space-y-1">
+              <p><strong class="text-slate-800">Book:</strong> ${esc(bk ? bk.title : rec.bookId)}</p>
+              <p><strong class="text-slate-800">Current Due Date:</strong> ${esc(rec.dueDate)}</p>
+            </div>
+            <div>
+              <label for="newDueDateInput" class="block text-xs font-semibold text-slate-700 mb-1">Requested New Due Date</label>
+              <input type="date" id="newDueDateInput" required value="${suggested}" min="${addDays(rec.dueDate, 1)}" max="${addDays(rec.dueDate, 14)}" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+              <p class="text-[11px] text-slate-500 mt-1">Standard renewal extension is 7 days (subject to Librarian Admin approval).</p>
+            </div>
+          </form>
+        `,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium">Cancel</button>
+          <button type="submit" form="renewalForm" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold">Submit Renewal</button>
+        `
+      );
+    }
+
+    function submitRenewalRequest(e, recordId) {
+      e.preventDefault();
+      const student = getCurrentUser();
+      const newDueDate = document.getElementById('newDueDateInput').value;
+      const rec = state.borrowRecords.find(r => r.recordId === recordId);
+      const bk = rec ? getBook(rec.bookId) : null;
+      const renId = nextId('REN', state.renewalRequests, 'renewalId');
+
+      state.renewalRequests.unshift({
+        renewalId: renId,
+        recordId,
+        studentId: student.studentId,
+        requestDate: TODAY_ISO,
+        newDueDate,
+        status: 'PENDING'
+      });
+      addNotification(student.studentId, `Renewal Requested: ${renId} for "${bk ? bk.title : recordId}" (new due date: ${newDueDate}) is pending review.`);
+      saveState();
+      closeModal();
+      renderApp();
+      showToast(`Renewal request ${renId} submitted.`, 'success');
+    }
+
+    function renderStudentFines(student) {
+      const myFines = state.fines.filter(f => f.studentId === student.studentId);
+      const unpaidTotal = myFines.filter(f => f.status === 'UNPAID').reduce((s, f) => s + Number(f.amount), 0);
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#D1D5DB] pb-4">
+            <div>
+              <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Fines &amp; Balances</h1>
+              <p class="text-sm text-slate-600 mt-0.5">Review assessed fines for overdue, damaged, or lost textbooks.</p>
+            </div>
+            <div class="px-4 py-2 bg-white border border-[#D1D5DB] rounded text-sm">
+              Total Unpaid Balance: <strong class="${unpaidTotal > 0 ? 'text-red-700' : 'text-emerald-700'}">₱${unpaidTotal.toFixed(2)}</strong>
+            </div>
+          </div>
+
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#D1D5DB] bg-[#F9FAFB] text-xs uppercase text-slate-600">
+                    <th class="py-3 px-4 font-semibold">Fine ID</th>
+                    <th class="py-3 px-4 font-semibold">Record ID</th>
+                    <th class="py-3 px-4 font-semibold">Reason</th>
+                    <th class="py-3 px-4 font-semibold">Amount</th>
+                    <th class="py-3 px-4 font-semibold">Status</th>
+                    <th class="py-3 px-4 font-semibold">Paid Date</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${myFines.length === 0 ? `
+                    <tr><td colspan="6" class="py-8 text-center text-slate-500">You have no fine records.</td></tr>
+                  ` : myFines.map(f => `
+                    <tr>
+                      <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(f.fineId)}</td>
+                      <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(f.recordId)}</td>
+                      <td class="py-3 px-4">${badge(f.reason)}</td>
+                      <td class="py-3 px-4 font-semibold text-slate-800">₱${Number(f.amount).toFixed(2)}</td>
+                      <td class="py-3 px-4">${badge(f.status)}</td>
+                      <td class="py-3 px-4 text-slate-600">${esc(f.paidOn || '—')}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderStudentNotifications(student) {
+      const myNotifs = state.notifications.filter(n => n.studentId === student.studentId);
+      return `
+        <div class="space-y-5">
+          <div class="flex items-center justify-between gap-2 border-b border-[#D1D5DB] pb-4">
+            <div>
+              <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Notifications</h1>
+              <p class="text-sm text-slate-600 mt-0.5">Updates on borrow requests, approvals, renewals, fines, and returns.</p>
+            </div>
+            <button type="button" onclick="markAllNotificationsRead()" class="px-3.5 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-xs font-semibold text-[#1B365D]">
+              Mark All as Read
+            </button>
+          </div>
+
+          <div class="bg-white border border-[#D1D5DB] rounded-md divide-y divide-[#E5E7EB]">
+            ${myNotifs.length === 0 ? `
+              <p class="p-8 text-center text-sm text-slate-500">No notifications available.</p>
+            ` : myNotifs.map(n => `
+              <div class="p-4 flex items-start justify-between gap-4 ${n.read ? 'bg-white' : 'bg-blue-50/40'}">
+                <div class="flex items-start gap-2.5">
+                  ${!n.read ? `<span class="w-2 h-2 rounded-full bg-[#1B365D] mt-1.5 shrink-0"></span>` : `<span class="w-2 h-2 mt-1.5 shrink-0"></span>`}
+                  <p class="text-sm text-slate-800">${esc(n.message)}</p>
+                </div>
+                <span class="text-xs text-slate-400 shrink-0">${esc(n.date)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function markAllNotificationsRead() {
+      const student = getCurrentUser();
+      if (!student) return;
+      state.notifications.forEach(n => {
+        if (n.studentId === student.studentId) n.read = true;
+      });
+      saveState();
+      renderApp();
+      showToast('All notifications marked as read.', 'info');
+    }
+
+    /***************************************************************************
+     * 8. PART 4 — LIBRARIAN ADMIN DASHBOARD VIEWS & ACTIONS
+     ***************************************************************************/
+    function renderAdminContent(librarian) {
+      switch (activeTab) {
+        case 'admin-borrow-requests': return renderAdminBorrowRequests();
+        case 'admin-renewal-requests': return renderAdminRenewalRequests();
+        case 'admin-returns': return renderAdminReturns();
+        case 'admin-fines': return renderAdminFines();
+        case 'admin-catalog': return renderAdminCatalog();
+        case 'admin-students': return renderAdminStudents();
+        case 'admin-reports': return renderAdminReports();
+        default: return renderAdminOverview(librarian);
+      }
+    }
+
+    function renderAdminOverview(librarian) {
+      const totalBooks = state.books.length;
+      const availableBooks = state.books.filter(b => b.status === 'AVAILABLE').length;
+      const pendingReqs = state.borrowRequests.filter(r => r.status === 'PENDING');
+      const pendingRenewals = state.renewalRequests.filter(r => r.status === 'PENDING');
+      const activeLoans = state.borrowRecords.filter(r => !r.returnDate);
+      const overdueLoans = activeLoans.filter(r => isRecordOverdue(r));
+      const unpaidTotal = state.fines.filter(f => f.status === 'UNPAID').reduce((s, f) => s + Number(f.amount), 0);
+
+      return `
+        <div class="space-y-6">
+          <div class="border-b border-[#D1D5DB] pb-4">
+            <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Librarian Administration Overview</h1>
+            <p class="text-sm text-slate-600 mt-0.5">${esc(librarian.name)} &bull; ${esc(librarian.position)} &bull; Today: ${TODAY_ISO}</p>
+          </div>
+
+          <!-- 6 KPI Cards -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+            <div class="bg-white border border-[#D1D5DB] rounded-md p-4">
+              <p class="text-[11px] font-semibold text-slate-500 uppercase">Total Books</p>
+              <p class="text-2xl font-bold text-[#1B365D] mt-1">${totalBooks}</p>
+            </div>
+            <div class="bg-white border border-[#D1D5DB] rounded-md p-4">
+              <p class="text-[11px] font-semibold text-slate-500 uppercase">Available</p>
+              <p class="text-2xl font-bold text-emerald-700 mt-1">${availableBooks}</p>
+            </div>
+            <div class="bg-white border border-[#D1D5DB] rounded-md p-4">
+              <p class="text-[11px] font-semibold text-slate-500 uppercase">Pending Borrows</p>
+              <p class="text-2xl font-bold text-amber-700 mt-1">${pendingReqs.length}</p>
+            </div>
+            <div class="bg-white border border-[#D1D5DB] rounded-md p-4">
+              <p class="text-[11px] font-semibold text-slate-500 uppercase">Pending Renewals</p>
+              <p class="text-2xl font-bold text-[#2B547E] mt-1">${pendingRenewals.length}</p>
+            </div>
+            <div class="bg-white border border-[#D1D5DB] rounded-md p-4">
+              <p class="text-[11px] font-semibold text-slate-500 uppercase">Active Loans</p>
+              <p class="text-2xl font-bold text-[#1B365D] mt-1">${activeLoans.length}</p>
+            </div>
+            <div class="bg-white border border-[#D1D5DB] rounded-md p-4">
+              <p class="text-[11px] font-semibold text-slate-500 uppercase">Unpaid Fines</p>
+              <p class="text-2xl font-bold text-red-700 mt-1">₱${unpaidTotal.toFixed(0)}</p>
+            </div>
+          </div>
+
+          <!-- Quick Action Queues -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-[#D1D5DB] bg-[#F9FAFB] flex items-center justify-between">
+                <h2 class="text-sm font-bold text-[#1B365D] font-serif-academic">Pending Borrow Requests (${pendingReqs.length})</h2>
+                <button type="button" onclick="setTab('admin-borrow-requests')" class="text-xs font-semibold text-[#2B547E] hover:underline">Review Queue &rarr;</button>
+              </div>
+              <div class="divide-y divide-[#E5E7EB]">
+                ${pendingReqs.length === 0 ? `<p class="p-5 text-sm text-slate-500 text-center">No pending borrow requests.</p>` : pendingReqs.map(req => {
+                  const stu = getStudent(req.studentId);
+                  const bk = getBook(req.bookId);
+                  return `
+                    <div class="px-5 py-3 flex items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <p class="text-sm font-semibold text-[#1B365D] truncate">${esc(bk ? bk.title : req.bookId)}</p>
+                        <p class="text-xs text-slate-500">${esc(stu ? stu.name : req.studentId)} (${esc(req.studentId)}) &bull; ${esc(req.requestDate)}</p>
+                      </div>
+                      <button type="button" onclick="setTab('admin-borrow-requests')" class="px-2.5 py-1 rounded border border-[#D1D5DB] text-xs font-semibold text-[#1B365D] hover:bg-slate-50 shrink-0">Review</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+              <div class="px-5 py-3.5 border-b border-[#D1D5DB] bg-[#F9FAFB] flex items-center justify-between">
+                <h2 class="text-sm font-bold text-[#1B365D] font-serif-academic">Overdue Loans (${overdueLoans.length})</h2>
+                <button type="button" onclick="setTab('admin-returns')" class="text-xs font-semibold text-[#2B547E] hover:underline">Process Returns &rarr;</button>
+              </div>
+              <div class="divide-y divide-[#E5E7EB]">
+                ${overdueLoans.length === 0 ? `<p class="p-5 text-sm text-slate-500 text-center">No overdue loans.</p>` : overdueLoans.map(rec => {
+                  const stu = getStudent(rec.studentId);
+                  const bk = getBook(rec.bookId);
+                  const daysLate = diffDays(rec.dueDate, TODAY_ISO);
+                  return `
+                    <div class="px-5 py-3 flex items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <p class="text-sm font-semibold text-red-800 truncate">${esc(bk ? bk.title : rec.bookId)}</p>
+                        <p class="text-xs text-slate-600">${esc(stu ? stu.name : rec.studentId)} &bull; Due ${esc(rec.dueDate)} (${daysLate} days late)</p>
+                      </div>
+                      <button type="button" onclick="openReturnModal('${rec.recordId}')" class="px-2.5 py-1 rounded bg-[#1B365D] text-white text-xs font-semibold hover:bg-[#142947] shrink-0">Return</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminBorrowRequests() {
+      const list = state.borrowRequests.filter(r => adminReqFilter === 'ALL' || r.status === adminReqFilter);
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#D1D5DB] pb-4">
+            <div>
+              <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Review Borrow Requests</h1>
+              <p class="text-sm text-slate-600 mt-0.5">Verify book availability and student eligibility before approving or rejecting requests.</p>
+            </div>
+            <div class="inline-flex rounded border border-[#D1D5DB] bg-white overflow-hidden text-xs font-semibold">
+              ${['PENDING', 'APPROVED', 'REJECTED', 'ALL'].map(st => `
+                <button type="button" onclick="adminReqFilter='${st}'; renderApp();" class="px-3 py-2 ${adminReqFilter === st ? 'bg-[#1B365D] text-white' : 'text-slate-600 hover:bg-slate-50'}">${st}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#D1D5DB] bg-[#F9FAFB] text-xs uppercase text-slate-600">
+                    <th class="py-3 px-4 font-semibold">Request</th>
+                    <th class="py-3 px-4 font-semibold">Student</th>
+                    <th class="py-3 px-4 font-semibold">Book</th>
+                    <th class="py-3 px-4 font-semibold">Verification Checks</th>
+                    <th class="py-3 px-4 font-semibold">Status</th>
+                    <th class="py-3 px-4 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${list.length === 0 ? `
+                    <tr><td colspan="6" class="py-8 text-center text-slate-500">No borrow requests in this category.</td></tr>
+                  ` : list.map(req => {
+                    const stu = getStudent(req.studentId);
+                    const bk = getBook(req.bookId);
+                    const bookAvail = bk && bk.status === 'AVAILABLE';
+                    const elig = verifyStudentEligibility(req.studentId);
+                    const canApprove = req.status === 'PENDING' && bookAvail && elig.eligible;
+                    return `
+                      <tr>
+                        <td class="py-3 px-4">
+                          <p class="font-mono text-xs font-semibold text-slate-700">${esc(req.requestId)}</p>
+                          <p class="text-xs text-slate-500">${esc(req.requestDate)}</p>
+                        </td>
+                        <td class="py-3 px-4">
+                          <p class="font-medium text-slate-800">${esc(stu ? stu.name : req.studentId)}</p>
+                          <p class="text-xs text-slate-500">${esc(req.studentId)}</p>
+                        </td>
+                        <td class="py-3 px-4">
+                          <p class="font-medium text-[#1B365D]">${esc(bk ? bk.title : req.bookId)}</p>
+                          <p class="text-xs font-mono text-slate-500">${esc(req.bookId)}</p>
+                        </td>
+                        <td class="py-3 px-4 text-xs space-y-1">
+                          ${req.status === 'PENDING' ? `
+                            <div>Book Availability: ${badge(bookAvail ? 'PASS' : 'FAIL')}</div>
+                            <div>Student Eligibility: ${badge(elig.eligible ? 'PASS' : 'FAIL')}
+                              ${!elig.eligible ? `<p class="text-[11px] text-red-700 mt-0.5">${esc(elig.reason)}</p>` : ''}
+                            </div>
+                          ` : `<span class="text-slate-500">${esc(req.remarks || 'Processed')}</span>`}
+                        </td>
+                        <td class="py-3 px-4">${badge(req.status)}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          ${req.status === 'PENDING' ? `
+                            <div class="inline-flex gap-1.5">
+                              <button type="button" onclick="approveBorrowRequest('${req.requestId}')" ${!canApprove ? 'disabled' : ''} class="px-2.5 py-1.5 rounded text-xs font-semibold ${canApprove ? 'bg-emerald-700 hover:bg-emerald-800 text-white' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+                                Approve &amp; Issue
+                              </button>
+                              <button type="button" onclick="openRejectRequestModal('${req.requestId}')" class="px-2.5 py-1.5 rounded border border-red-300 text-red-700 hover:bg-red-50 text-xs font-semibold">
+                                Reject
+                              </button>
+                            </div>
+                          ` : '<span class="text-xs text-slate-400">—</span>'}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function approveBorrowRequest(requestId) {
+      const req = state.borrowRequests.find(r => r.requestId === requestId);
+      if (!req || req.status !== 'PENDING') return;
+      const bk = getBook(req.bookId);
+      const elig = verifyStudentEligibility(req.studentId);
+      if (!bk || bk.status !== 'AVAILABLE' || !elig.eligible) {
+        showToast('Cannot approve: Book is unavailable or student is ineligible.', 'error');
+        return;
+      }
+
+      req.status = 'APPROVED';
+      req.remarks = 'Approved & book issued.';
+      bk.status = 'BORROWED';
+
+      const recId = nextId('REC', state.borrowRecords, 'recordId');
+      const dueDate = addDays(TODAY_ISO, 14);
+      state.borrowRecords.unshift({
+        recordId: recId,
+        requestId: req.requestId,
+        studentId: req.studentId,
+        bookId: req.bookId,
+        issueDate: TODAY_ISO,
+        dueDate,
+        returnDate: null,
+        returnCondition: null
+      });
+
+      addNotification(req.studentId, `Approved & Book Issued: "${bk.title}" (${recId}) has been issued. Due date: ${dueDate}.`);
+      saveState();
+      renderApp();
+      showToast(`Request ${requestId} approved and book issued (${recId}).`, 'success');
+    }
+
+    function openRejectRequestModal(requestId) {
+      openModal(
+        'Reject Borrow Request',
+        `
+          <form id="rejectReqForm" onsubmit="confirmRejectRequest(event, '${requestId}')" class="space-y-3">
+            <p class="text-sm text-slate-600">Provide a clear reason for rejecting request <strong>${esc(requestId)}</strong>.</p>
+            <div>
+              <label for="rejectReasonInput" class="block text-xs font-semibold text-slate-700 mb-1">Rejection Reason / Remarks</label>
+              <textarea id="rejectReasonInput" rows="3" required placeholder="e.g., Student account is suspended or has unpaid fines." class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]"></textarea>
+            </div>
+          </form>
+        `,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium">Cancel</button>
+          <button type="submit" form="rejectReqForm" class="px-4 py-2 rounded bg-red-700 hover:bg-red-800 text-white text-sm font-semibold">Confirm Rejection</button>
+        `
+      );
+    }
+
+    function confirmRejectRequest(e, requestId) {
+      e.preventDefault();
+      const reason = document.getElementById('rejectReasonInput').value.trim();
+      const req = state.borrowRequests.find(r => r.requestId === requestId);
+      if (!req) return;
+      const bk = getBook(req.bookId);
+
+      req.status = 'REJECTED';
+      req.remarks = reason;
+      addNotification(req.studentId, `Request Rejected: Borrow request ${requestId} for "${bk ? bk.title : req.bookId}" was rejected. Reason: ${reason}`);
+      saveState();
+      closeModal();
+      renderApp();
+      showToast(`Request ${requestId} rejected.`, 'info');
+    }
+
+    function renderAdminRenewalRequests() {
+      return `
+        <div class="space-y-5">
+          <div class="border-b border-[#D1D5DB] pb-4">
+            <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Review Renewal Requests</h1>
+            <p class="text-sm text-slate-600 mt-0.5">Approve due-date extensions or reject pending renewal requests.</p>
+          </div>
+
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#D1D5DB] bg-[#F9FAFB] text-xs uppercase text-slate-600">
+                    <th class="py-3 px-4 font-semibold">Renewal ID</th>
+                    <th class="py-3 px-4 font-semibold">Student</th>
+                    <th class="py-3 px-4 font-semibold">Book</th>
+                    <th class="py-3 px-4 font-semibold">Current Due</th>
+                    <th class="py-3 px-4 font-semibold">Requested Due</th>
+                    <th class="py-3 px-4 font-semibold">Status</th>
+                    <th class="py-3 px-4 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${state.renewalRequests.length === 0 ? `
+                    <tr><td colspan="7" class="py-8 text-center text-slate-500">No renewal requests.</td></tr>
+                  ` : state.renewalRequests.map(rr => {
+                    const stu = getStudent(rr.studentId);
+                    const rec = state.borrowRecords.find(r => r.recordId === rr.recordId);
+                    const bk = rec ? getBook(rec.bookId) : null;
+                    return `
+                      <tr>
+                        <td class="py-3 px-4 font-mono text-xs text-slate-700">${esc(rr.renewalId)}</td>
+                        <td class="py-3 px-4 font-medium text-slate-800">${esc(stu ? stu.name : rr.studentId)}</td>
+                        <td class="py-3 px-4 text-[#1B365D] font-medium">${esc(bk ? bk.title : rr.recordId)}</td>
+                        <td class="py-3 px-4 text-slate-600">${esc(rec ? rec.dueDate : '—')}</td>
+                        <td class="py-3 px-4 font-semibold text-slate-800">${esc(rr.newDueDate)}</td>
+                        <td class="py-3 px-4">${badge(rr.status)}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap">
+                          ${rr.status === 'PENDING' ? `
+                            <div class="inline-flex gap-1.5">
+                              <button type="button" onclick="handleRenewalDecision('${rr.renewalId}', true)" class="px-2.5 py-1.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">Approve</button>
+                              <button type="button" onclick="handleRenewalDecision('${rr.renewalId}', false)" class="px-2.5 py-1.5 rounded border border-red-300 text-red-700 hover:bg-red-50 text-xs font-semibold">Reject</button>
+                            </div>
+                          ` : '<span class="text-xs text-slate-400">—</span>'}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function handleRenewalDecision(renewalId, approve) {
+      const rr = state.renewalRequests.find(x => x.renewalId === renewalId);
+      if (!rr || rr.status !== 'PENDING') return;
+      const rec = state.borrowRecords.find(r => r.recordId === rr.recordId);
+      const bk = rec ? getBook(rec.bookId) : null;
+
+      if (approve) {
+        rr.status = 'APPROVED';
+        if (rec) rec.dueDate = rr.newDueDate;
+        addNotification(rr.studentId, `Renewal Approved: "${bk ? bk.title : rr.recordId}" due date extended to ${rr.newDueDate}.`);
+        showToast(`Renewal ${renewalId} approved.`, 'success');
+      } else {
+        rr.status = 'REJECTED';
+        addNotification(rr.studentId, `Renewal Rejected: Your renewal request ${renewalId} for "${bk ? bk.title : rr.recordId}" was rejected.`);
+        showToast(`Renewal ${renewalId} rejected.`, 'info');
+      }
+      saveState();
+      renderApp();
+    }
+
+    function renderAdminReturns() {
+      const activeLoans = state.borrowRecords.filter(r => !r.returnDate);
+
+      return `
+        <div class="space-y-5">
+          <div class="border-b border-[#D1D5DB] pb-4">
+            <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Process Book Returns</h1>
+            <p class="text-sm text-slate-600 mt-0.5">Inspect returned textbooks, update catalog availability, and assess applicable fines.</p>
+          </div>
+
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#D1D5DB] bg-[#F9FAFB] text-xs uppercase text-slate-600">
+                    <th class="py-3 px-4 font-semibold">Record ID</th>
+                    <th class="py-3 px-4 font-semibold">Student</th>
+                    <th class="py-3 px-4 font-semibold">Book Title</th>
+                    <th class="py-3 px-4 font-semibold">Issue / Due Date</th>
+                    <th class="py-3 px-4 font-semibold">Status</th>
+                    <th class="py-3 px-4 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${activeLoans.length === 0 ? `
+                    <tr><td colspan="6" class="py-8 text-center text-slate-500">All issued textbooks have been returned.</td></tr>
+                  ` : activeLoans.map(rec => {
+                    const stu = getStudent(rec.studentId);
+                    const bk = getBook(rec.bookId);
+                    const overdue = isRecordOverdue(rec);
+                    return `
+                      <tr>
+                        <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(rec.recordId)}</td>
+                        <td class="py-3 px-4 font-medium text-slate-800">${esc(stu ? stu.name : rec.studentId)}</td>
+                        <td class="py-3 px-4 font-semibold text-[#1B365D]">${esc(bk ? bk.title : rec.bookId)}</td>
+                        <td class="py-3 px-4 text-xs text-slate-600">${esc(rec.issueDate)} &rarr; <strong class="${overdue ? 'text-red-700' : 'text-slate-800'}">${esc(rec.dueDate)}</strong></td>
+                        <td class="py-3 px-4">${overdue ? badge('OVERDUE') : badge('BORROWED')}</td>
+                        <td class="py-3 px-4 text-right">
+                          <button type="button" onclick="openReturnModal('${rec.recordId}')" class="px-3 py-1.5 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-xs font-semibold">
+                            Process Return
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openReturnModal(recordId) {
+      const rec = state.borrowRecords.find(r => r.recordId === recordId);
+      if (!rec) return;
+      const stu = getStudent(rec.studentId);
+      const bk = getBook(rec.bookId);
+
+      openModal(
+        'Book Return Inspection',
+        `
+          <form id="returnForm" onsubmit="confirmBookReturn(event, '${recordId}')" class="space-y-4">
+            <div class="p-3 bg-[#F5F6F8] border border-[#D1D5DB] rounded text-xs space-y-1">
+              <p><strong class="text-slate-800">Book:</strong> ${esc(bk ? bk.title : rec.bookId)} (${esc(rec.bookId)})</p>
+              <p><strong class="text-slate-800">Student:</strong> ${esc(stu ? stu.name : rec.studentId)} (${esc(rec.studentId)})</p>
+              <p><strong class="text-slate-800">Due Date:</strong> ${esc(rec.dueDate)}</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="retDateInput" class="block text-xs font-semibold text-slate-700 mb-1">Return Date</label>
+                <input type="date" id="retDateInput" required value="${TODAY_ISO}" onchange="updateReturnFinePreview('${rec.dueDate}')" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+              </div>
+              <div>
+                <label for="retCondInput" class="block text-xs font-semibold text-slate-700 mb-1">Return Condition</label>
+                <select id="retCondInput" onchange="updateReturnFinePreview('${rec.dueDate}')" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]">
+                  <option value="GOOD">GOOD (Return to Available)</option>
+                  <option value="DAMAGED">DAMAGED (Fee: ₱250)</option>
+                  <option value="LOST">LOST (Replacement: ₱800)</option>
+                </select>
+              </div>
+            </div>
+            <div id="returnFinePreview" class="p-3 rounded border text-xs"></div>
+          </form>
+        `,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium">Cancel</button>
+          <button type="submit" form="returnForm" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold">Confirm Return</button>
+        `
+      );
+      updateReturnFinePreview(rec.dueDate);
+    }
+
+    function updateReturnFinePreview(dueDate) {
+      const dateInput = document.getElementById('retDateInput');
+      const condInput = document.getElementById('retCondInput');
+      const preview = document.getElementById('returnFinePreview');
+      if (!dateInput || !condInput || !preview) return;
+
+      const retDate = dateInput.value || TODAY_ISO;
+      const cond = condInput.value;
+      const daysLate = Math.max(0, diffDays(dueDate, retDate));
+      let fineAmount = 0;
+      let reason = null;
+
+      if (cond === 'LOST') {
+        fineAmount = LOST_FINE_AMOUNT;
+        reason = 'LOST';
+      } else if (cond === 'DAMAGED') {
+        fineAmount = DAMAGED_FINE_AMOUNT + (daysLate * OVERDUE_DAILY_RATE);
+        reason = 'DAMAGED';
+      } else if (daysLate > 0) {
+        fineAmount = daysLate * OVERDUE_DAILY_RATE;
+        reason = 'OVERDUE';
+      }
+
+      if (fineAmount > 0) {
+        preview.className = 'p-3 rounded border border-red-200 bg-red-50 text-red-800 text-xs';
+        preview.innerHTML = `<strong>Fine Assessment (${reason}):</strong> ₱${fineAmount.toFixed(2)} ${daysLate > 0 ? `(${daysLate} day(s) overdue @ ₱${OVERDUE_DAILY_RATE}/day)` : ''}. An UNPAID fine will be created and the student will be notified.`;
+      } else {
+        preview.className = 'p-3 rounded border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs';
+        preview.innerHTML = `<strong>No Fine Assessed:</strong> Returned on time in GOOD condition. Book status will be updated to AVAILABLE.`;
+      }
+    }
+
+    function confirmBookReturn(e, recordId) {
+      e.preventDefault();
+      const rec = state.borrowRecords.find(r => r.recordId === recordId);
+      if (!rec) return;
+      const bk = getBook(rec.bookId);
+      const retDate = document.getElementById('retDateInput').value || TODAY_ISO;
+      const cond = document.getElementById('retCondInput').value;
+
+      rec.returnDate = retDate;
+      rec.returnCondition = cond;
+
+      if (bk) {
+        bk.status = cond === 'GOOD' ? 'AVAILABLE' : cond;
+      }
+
+      const daysLate = Math.max(0, diffDays(rec.dueDate, retDate));
+      let fineAmount = 0;
+      let reason = null;
+      if (cond === 'LOST') {
+        fineAmount = LOST_FINE_AMOUNT;
+        reason = 'LOST';
+      } else if (cond === 'DAMAGED') {
+        fineAmount = DAMAGED_FINE_AMOUNT + (daysLate * OVERDUE_DAILY_RATE);
+        reason = 'DAMAGED';
+      } else if (daysLate > 0) {
+        fineAmount = daysLate * OVERDUE_DAILY_RATE;
+        reason = 'OVERDUE';
+      }
+
+      if (fineAmount > 0) {
+        const fineId = nextId('FIN', state.fines, 'fineId');
+        state.fines.unshift({
+          fineId,
+          recordId: rec.recordId,
+          studentId: rec.studentId,
+          amount: fineAmount,
+          reason,
+          status: 'UNPAID',
+          paidOn: null
+        });
+        addNotification(rec.studentId, `Fine Due: A fine (${fineId}) of ₱${fineAmount.toFixed(2)} (${reason}) was assessed on "${bk ? bk.title : rec.bookId}". Please settle payment at the Book Bank.`);
+        showToast(`Return recorded. Fine ${fineId} (₱${fineAmount.toFixed(2)}) assessed.`, 'warning');
+      } else {
+        addNotification(rec.studentId, `Return Confirmed: "${bk ? bk.title : rec.bookId}" (${rec.recordId}) was returned in GOOD condition.`);
+        showToast(`Return confirmed for ${rec.recordId}.`, 'success');
+      }
+
+      saveState();
+      closeModal();
+      renderApp();
+    }
+
+    function renderAdminFines() {
+      const list = state.fines.filter(f => adminFineFilter === 'ALL' || f.status === adminFineFilter);
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#D1D5DB] pb-4">
+            <div>
+              <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Fine Payments</h1>
+              <p class="text-sm text-slate-600 mt-0.5">Track assessed fines and record student payments.</p>
+            </div>
+            <div class="inline-flex rounded border border-[#D1D5DB] bg-white overflow-hidden text-xs font-semibold">
+              ${['ALL', 'UNPAID', 'PAID'].map(st => `
+                <button type="button" onclick="adminFineFilter='${st}'; renderApp();" class="px-3 py-2 ${adminFineFilter === st ? 'bg-[#1B365D] text-white' : 'text-slate-600 hover:bg-slate-50'}">${st}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#D1D5DB] bg-[#F9FAFB] text-xs uppercase text-slate-600">
+                    <th class="py-3 px-4 font-semibold">Fine ID</th>
+                    <th class="py-3 px-4 font-semibold">Student</th>
+                    <th class="py-3 px-4 font-semibold">Reason</th>
+                    <th class="py-3 px-4 font-semibold">Amount</th>
+                    <th class="py-3 px-4 font-semibold">Status</th>
+                    <th class="py-3 px-4 font-semibold">Paid On</th>
+                    <th class="py-3 px-4 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${list.length === 0 ? `
+                    <tr><td colspan="7" class="py-8 text-center text-slate-500">No fine records found.</td></tr>
+                  ` : list.map(f => {
+                    const stu = getStudent(f.studentId);
+                    return `
+                      <tr>
+                        <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(f.fineId)}</td>
+                        <td class="py-3 px-4 font-medium text-slate-800">${esc(stu ? stu.name : f.studentId)}</td>
+                        <td class="py-3 px-4">${badge(f.reason)}</td>
+                        <td class="py-3 px-4 font-semibold text-slate-800">₱${Number(f.amount).toFixed(2)}</td>
+                        <td class="py-3 px-4">${badge(f.status)}</td>
+                        <td class="py-3 px-4 text-slate-600">${esc(f.paidOn || '—')}</td>
+                        <td class="py-3 px-4 text-right">
+                          ${f.status === 'UNPAID' ? `
+                            <button type="button" onclick="recordFinePayment('${f.fineId}')" class="px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">
+                              Record Payment
+                            </button>
+                          ` : '<span class="text-xs text-slate-400">Settled</span>'}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function recordFinePayment(fineId) {
+      const fine = state.fines.find(f => f.fineId === fineId);
+      if (!fine || fine.status === 'PAID') return;
+      fine.status = 'PAID';
+      fine.paidOn = TODAY_ISO;
+      addNotification(fine.studentId, `Payment & Return Confirmed: Fine ${fine.fineId} (₱${Number(fine.amount).toFixed(2)}) has been marked PAID on ${TODAY_ISO}.`);
+      saveState();
+      renderApp();
+      showToast(`Fine ${fineId} marked as PAID.`, 'success');
+    }
+
+    function renderAdminCatalog() {
+      const q = portalSearch.trim().toLowerCase();
+      const filtered = state.books.filter(b => {
+        const matchSt = portalBookFilter === 'ALL' || b.status === portalBookFilter;
+        const matchQ = !q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q) || b.isbn.toLowerCase().includes(q);
+        return matchSt && matchQ;
+      });
+
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#D1D5DB] pb-4">
+            <div>
+              <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Manage Book Catalog</h1>
+              <p class="text-sm text-slate-600 mt-0.5">Add, edit, repair, or archive textbooks in the Book Bank inventory.</p>
+            </div>
+            <button type="button" onclick="openBookFormModal()" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold self-start sm:self-auto">
+              + Add New Book
+            </button>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="text" id="adminCatalogSearch" value="${esc(portalSearch)}" oninput="portalSearch=this.value; renderApp(); document.getElementById('adminCatalogSearch')?.focus();" placeholder="Search title, author, ISBN..." class="px-3 py-2 bg-white border border-[#D1D5DB] rounded text-sm sm:w-72 focus:outline-none focus:border-[#1B365D]" />
+            <select onchange="portalBookFilter=this.value; renderApp();" class="px-3 py-2 bg-white border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]">
+              ${['ALL', 'AVAILABLE', 'BORROWED', 'DAMAGED', 'LOST'].map(s => `<option value="${s}" ${portalBookFilter === s ? 'selected' : ''}>${s === 'ALL' ? 'All Statuses' : s}</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#D1D5DB] bg-[#F9FAFB] text-xs uppercase text-slate-600">
+                    <th class="py-3 px-4 font-semibold">ID</th>
+                    <th class="py-3 px-4 font-semibold">Title &amp; Author</th>
+                    <th class="py-3 px-4 font-semibold">ISBN</th>
+                    <th class="py-3 px-4 font-semibold">Status</th>
+                    <th class="py-3 px-4 font-semibold text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${filtered.map(b => `
+                    <tr>
+                      <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(b.bookId)}</td>
+                      <td class="py-3 px-4">
+                        <p class="font-semibold text-[#1B365D]">${esc(b.title)}</p>
+                        <p class="text-xs text-slate-500">${esc(b.author)} &bull; ${esc(b.category || 'General')}</p>
+                      </td>
+                      <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(b.isbn)}</td>
+                      <td class="py-3 px-4">${badge(b.status)}</td>
+                      <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                        ${b.status === 'DAMAGED' ? `
+                          <button type="button" onclick="markBookRepaired('${b.bookId}')" class="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">Mark Repaired</button>
+                        ` : ''}
+                        <button type="button" onclick="openBookFormModal('${b.bookId}')" class="px-2.5 py-1 rounded border border-[#D1D5DB] text-slate-700 hover:bg-slate-50 text-xs font-medium">Edit</button>
+                        ${b.status !== 'BORROWED' ? `
+                          <button type="button" onclick="archiveBook('${b.bookId}')" class="px-2.5 py-1 rounded border border-red-200 text-red-700 hover:bg-red-50 text-xs font-medium">Archive</button>
+                        ` : ''}
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openBookFormModal(bookId = null) {
+      const bk = bookId ? getBook(bookId) : null;
+      openModal(
+        bk ? 'Edit Book Record' : 'Add New Book',
+        `
+          <form id="bookForm" onsubmit="saveBookForm(event, '${bookId || ''}')" class="space-y-3">
+            <div>
+              <label for="bkTitle" class="block text-xs font-semibold text-slate-700 mb-1">Book Title</label>
+              <input type="text" id="bkTitle" required value="${esc(bk ? bk.title : '')}" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+            </div>
+            <div>
+              <label for="bkAuthor" class="block text-xs font-semibold text-slate-700 mb-1">Author(s)</label>
+              <input type="text" id="bkAuthor" required value="${esc(bk ? bk.author : '')}" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="bkIsbn" class="block text-xs font-semibold text-slate-700 mb-1">ISBN</label>
+                <input type="text" id="bkIsbn" required value="${esc(bk ? bk.isbn : '')}" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+              </div>
+              <div>
+                <label for="bkCat" class="block text-xs font-semibold text-slate-700 mb-1">Year / Course Level</label>
+                <input type="text" id="bkCat" required value="${esc(bk ? bk.category : 'BSIT 3rd Year')}" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+              </div>
+            </div>
+          </form>
+        `,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium">Cancel</button>
+          <button type="submit" form="bookForm" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold">${bk ? 'Save Changes' : 'Add Book'}</button>
+        `
+      );
+    }
+
+    function saveBookForm(e, bookId) {
+      e.preventDefault();
+      const title = document.getElementById('bkTitle').value.trim();
+      const author = document.getElementById('bkAuthor').value.trim();
+      const isbn = document.getElementById('bkIsbn').value.trim();
+      const category = document.getElementById('bkCat').value.trim();
+
+      if (bookId) {
+        const bk = getBook(bookId);
+        if (bk) {
+          bk.title = title;
+          bk.author = author;
+          bk.isbn = isbn;
+          bk.category = category;
+        }
+        showToast('Book record updated.', 'success');
+      } else {
+        const newId = nextId('BK', state.books, 'bookId');
+        state.books.unshift({ bookId: newId, title, author, isbn, category, status: 'AVAILABLE' });
+        showToast(`Book ${newId} added to catalog.`, 'success');
+      }
+      saveState();
+      closeModal();
+      renderApp();
+    }
+
+    function markBookRepaired(bookId) {
+      const bk = getBook(bookId);
+      if (!bk || bk.status !== 'DAMAGED') return;
+      bk.status = 'AVAILABLE';
+      saveState();
+      renderApp();
+      showToast(`"${bk.title}" marked repaired and returned to AVAILABLE status.`, 'success');
+    }
+
+    function archiveBook(bookId) {
+      const bk = getBook(bookId);
+      if (!bk || bk.status === 'BORROWED') return;
+      state.books = state.books.filter(b => b.bookId !== bookId);
+      saveState();
+      renderApp();
+      showToast(`"${bk.title}" removed from active catalog.`, 'info');
+    }
+
+    function renderAdminStudents() {
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#D1D5DB] pb-4">
+            <div>
+              <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Manage Student Accounts</h1>
+              <p class="text-sm text-slate-600 mt-0.5">Monitor student eligibility, active loans, unpaid fines, and account status.</p>
+            </div>
+            <button type="button" onclick="openAdminAddStudentModal()" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold self-start sm:self-auto">
+              + Register New Student
+            </button>
+          </div>
+
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#D1D5DB] bg-[#F9FAFB] text-xs uppercase text-slate-600">
+                    <th class="py-3 px-4 font-semibold">Student ID</th>
+                    <th class="py-3 px-4 font-semibold">Name &amp; Email</th>
+                    <th class="py-3 px-4 font-semibold">Year Level</th>
+                    <th class="py-3 px-4 font-semibold">Account Status</th>
+                    <th class="py-3 px-4 font-semibold">Active Loans</th>
+                    <th class="py-3 px-4 font-semibold">Unpaid Fines</th>
+                    <th class="py-3 px-4 font-semibold text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${state.students.map(s => {
+                    const loans = state.borrowRecords.filter(r => r.studentId === s.studentId && !r.returnDate).length;
+                    const unpaid = getUnpaidFines(s.studentId).reduce((acc, f) => acc + Number(f.amount), 0);
+                    return `
+                      <tr>
+                        <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(s.studentId)}</td>
+                        <td class="py-3 px-4">
+                          <p class="font-semibold text-slate-800">${esc(s.name)}</p>
+                          <p class="text-xs text-slate-500">${esc(s.email)}</p>
+                        </td>
+                        <td class="py-3 px-4 text-slate-600">${esc(s.gradeLevel)}</td>
+                        <td class="py-3 px-4">${badge(s.isActive ? 'ACTIVE' : 'SUSPENDED')}</td>
+                        <td class="py-3 px-4 text-slate-700">${loans}</td>
+                        <td class="py-3 px-4 font-medium ${unpaid > 0 ? 'text-red-700' : 'text-slate-600'}">₱${unpaid.toFixed(2)}</td>
+                        <td class="py-3 px-4 text-right">
+                          <button type="button" onclick="toggleStudentActive('${s.studentId}')" class="px-3 py-1.5 rounded border border-[#D1D5DB] text-xs font-semibold ${s.isActive ? 'text-red-700 hover:bg-red-50' : 'text-emerald-700 hover:bg-emerald-50'}">
+                            ${s.isActive ? 'Suspend' : 'Activate'}
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleStudentActive(studentId) {
+      const s = getStudent(studentId);
+      if (!s) return;
+      s.isActive = !s.isActive;
+      saveState();
+      renderApp();
+      showToast(`${s.name}'s account is now ${s.isActive ? 'ACTIVE' : 'SUSPENDED'}.`, 'info');
+    }
+
+    function openAdminAddStudentModal() {
+      openModal(
+        'Register New Student',
+        `
+          <form id="adminStudentForm" onsubmit="saveAdminNewStudent(event)" class="space-y-3">
+            <div>
+              <label for="admStuName" class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+              <input type="text" id="admStuName" required class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="admStuId" class="block text-xs font-semibold text-slate-700 mb-1">Student ID</label>
+                <input type="text" id="admStuId" required placeholder="2024-006" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+              </div>
+              <div>
+                <label for="admStuGrade" class="block text-xs font-semibold text-slate-700 mb-1">Year Level</label>
+                <input type="text" id="admStuGrade" required value="BSIT 3A" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+              </div>
+            </div>
+            <div>
+              <label for="admStuEmail" class="block text-xs font-semibold text-slate-700 mb-1">University Email</label>
+              <input type="email" id="admStuEmail" required class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]" />
+            </div>
+          </form>
+        `,
+        `
+          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded border border-[#D1D5DB] bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium">Cancel</button>
+          <button type="submit" form="adminStudentForm" class="px-4 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold">Register Student</button>
+        `
+      );
+    }
+
+    function saveAdminNewStudent(e) {
+      e.preventDefault();
+      const name = document.getElementById('admStuName').value.trim();
+      const studentId = document.getElementById('admStuId').value.trim();
+      const gradeLevel = document.getElementById('admStuGrade').value.trim();
+      const email = document.getElementById('admStuEmail').value.trim().toLowerCase();
+
+      if (state.students.some(s => s.studentId === studentId || s.email.toLowerCase() === email)) {
+        showToast('Student ID or email already exists.', 'error');
+        return;
+      }
+      const userId = nextId('USR', [...state.students, ...state.librarians], 'userId');
+      state.students.push({ userId, studentId, name, email, passwordHash: 'student123', gradeLevel, isActive: true });
+      saveState();
+      closeModal();
+      renderApp();
+      showToast(`Student ${name} registered.`, 'success');
+    }
+
+    function renderAdminReports() {
+      const reportTypes = [
+        'Book Catalog Inventory Report',
+        'Active & Overdue Loans Report',
+        'Fine Assessment & Collection Report',
+        'Complete Circulation Summary'
+      ];
+
+      return `
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#D1D5DB] pb-4 no-print">
+            <div>
+              <h1 class="text-2xl font-bold text-[#1B365D] font-serif-academic">Generate Reports</h1>
+              <p class="text-sm text-slate-600 mt-0.5">Create formal institutional reports for printing and record archiving.</p>
+            </div>
+          </div>
+
+          <div class="bg-white border border-[#D1D5DB] rounded-md p-5 flex flex-col sm:flex-row items-stretch sm:items-end gap-3 no-print">
+            <div class="flex-1">
+              <label for="reportTypeSelect" class="block text-xs font-semibold text-slate-700 mb-1">Select Report Type</label>
+              <select id="reportTypeSelect" onchange="selectedReportType=this.value" class="w-full px-3 py-2 border border-[#D1D5DB] rounded text-sm focus:outline-none focus:border-[#1B365D]">
+                ${reportTypes.map(rt => `<option value="${rt}" ${selectedReportType === rt ? 'selected' : ''}>${rt}</option>`).join('')}
+              </select>
+            </div>
+            <button type="button" onclick="generateInstitutionalReport()" class="px-5 py-2 rounded bg-[#1B365D] hover:bg-[#142947] text-white text-sm font-semibold">
+              Generate Report
+            </button>
+          </div>
+
+          ${activeReportPreview ? `
+            <div class="bg-white border border-slate-800 rounded-md p-6 sm:p-8 print-report-sheet">
+              <div class="flex items-start justify-between gap-4 border-b-2 border-slate-900 pb-4 mb-5">
+                <div>
+                  <p class="text-xs uppercase tracking-widest text-slate-600">Southern Leyte State University &ndash; Main Campus</p>
+                  <h2 class="text-xl font-bold text-slate-900 font-serif-academic mt-0.5">${esc(activeReportPreview.reportType)}</h2>
+                  <p class="text-xs text-slate-600 mt-1">Report ID: <strong>${esc(activeReportPreview.reportId)}</strong> &bull; Generated On: <strong>${esc(activeReportPreview.generatedOn)}</strong></p>
+                </div>
+                <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded border border-slate-800 text-slate-900 hover:bg-slate-100 text-xs font-semibold no-print">
+                  Print Report
+                </button>
+              </div>
+              <p class="text-sm text-slate-800 mb-4 font-medium">${esc(activeReportPreview.summary)}</p>
+              <div class="overflow-x-auto">
+                ${activeReportPreview.tableHtml}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Generated Report History -->
+          <div class="bg-white border border-[#D1D5DB] rounded-md overflow-hidden no-print">
+            <div class="px-5 py-3.5 border-b border-[#D1D5DB] bg-[#F9FAFB]">
+              <h2 class="text-sm font-bold text-[#1B365D] font-serif-academic">Generated Report History</h2>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-[#E5E7EB] text-xs uppercase text-slate-500">
+                    <th class="py-2.5 px-4 font-semibold">Report ID</th>
+                    <th class="py-2.5 px-4 font-semibold">Report Type</th>
+                    <th class="py-2.5 px-4 font-semibold">Generated On</th>
+                    <th class="py-2.5 px-4 font-semibold">Summary</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E5E7EB]">
+                  ${state.reports.map(r => `
+                    <tr>
+                      <td class="py-3 px-4 font-mono text-xs text-slate-600">${esc(r.reportId)}</td>
+                      <td class="py-3 px-4 font-medium text-slate-800">${esc(r.reportType)}</td>
+                      <td class="py-3 px-4 text-slate-600">${esc(r.generatedOn)}</td>
+                      <td class="py-3 px-4 text-xs text-slate-600">${esc(r.summary)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function generateInstitutionalReport() {
+      const reportId = nextId('RPT', state.reports, 'reportId');
+      let summary = '';
+      let tableHtml = '';
+
+      if (selectedReportType === 'Book Catalog Inventory Report') {
+        const avail = state.books.filter(b => b.status === 'AVAILABLE').length;
+        const borr = state.books.filter(b => b.status === 'BORROWED').length;
+        const dmg = state.books.filter(b => b.status === 'DAMAGED').length;
+        const lost = state.books.filter(b => b.status === 'LOST').length;
+        summary = `Total Titles: ${state.books.length} | Available: ${avail} | Borrowed: ${borr} | Damaged: ${dmg} | Lost: ${lost}`;
+        tableHtml = `
+          <table class="w-full text-left border-collapse text-xs border border-slate-400">
+            <thead><tr class="bg-slate-100 border-b border-slate-400"><th class="p-2 border-r border-slate-300">ID</th><th class="p-2 border-r border-slate-300">Title</th><th class="p-2 border-r border-slate-300">Author</th><th class="p-2 border-r border-slate-300">ISBN</th><th class="p-2">Status</th></tr></thead>
+            <tbody>${state.books.map(b => `<tr class="border-b border-slate-300"><td class="p-2 border-r border-slate-300 font-mono">${esc(b.bookId)}</td><td class="p-2 border-r border-slate-300">${esc(b.title)}</td><td class="p-2 border-r border-slate-300">${esc(b.author)}</td><td class="p-2 border-r border-slate-300 font-mono">${esc(b.isbn)}</td><td class="p-2 font-semibold">${esc(b.status)}</td></tr>`).join('')}</tbody>
+          </table>
+        `;
+      } else if (selectedReportType === 'Active & Overdue Loans Report') {
+        const active = state.borrowRecords.filter(r => !r.returnDate);
+        const overdue = active.filter(r => isRecordOverdue(r)).length;
+        summary = `Active Loans: ${active.length} | Overdue Loans: ${overdue}`;
+        tableHtml = `
+          <table class="w-full text-left border-collapse text-xs border border-slate-400">
+            <thead><tr class="bg-slate-100 border-b border-slate-400"><th class="p-2 border-r border-slate-300">Record ID</th><th class="p-2 border-r border-slate-300">Student</th><th class="p-2 border-r border-slate-300">Book</th><th class="p-2 border-r border-slate-300">Issue Date</th><th class="p-2 border-r border-slate-300">Due Date</th><th class="p-2">Status</th></tr></thead>
+            <tbody>${active.map(r => {
+              const s = getStudent(r.studentId);
+              const b = getBook(r.bookId);
+              return `<tr class="border-b border-slate-300"><td class="p-2 border-r border-slate-300 font-mono">${esc(r.recordId)}</td><td class="p-2 border-r border-slate-300">${esc(s ? s.name : r.studentId)}</td><td class="p-2 border-r border-slate-300">${esc(b ? b.title : r.bookId)}</td><td class="p-2 border-r border-slate-300">${esc(r.issueDate)}</td><td class="p-2 border-r border-slate-300">${esc(r.dueDate)}</td><td class="p-2 font-semibold">${isRecordOverdue(r) ? 'OVERDUE' : 'ACTIVE'}</td></tr>`;
+            }).join('')}</tbody>
+          </table>
+        `;
+      } else if (selectedReportType === 'Fine Assessment & Collection Report') {
+        const paid = state.fines.filter(f => f.status === 'PAID').reduce((a, f) => a + Number(f.amount), 0);
+        const unpaid = state.fines.filter(f => f.status === 'UNPAID').reduce((a, f) => a + Number(f.amount), 0);
+        summary = `Total Fines: ${state.fines.length} | Collected (PAID): ₱${paid.toFixed(2)} | Outstanding (UNPAID): ₱${unpaid.toFixed(2)}`;
+        tableHtml = `
+          <table class="w-full text-left border-collapse text-xs border border-slate-400">
+            <thead><tr class="bg-slate-100 border-b border-slate-400"><th class="p-2 border-r border-slate-300">Fine ID</th><th class="p-2 border-r border-slate-300">Student</th><th class="p-2 border-r border-slate-300">Reason</th><th class="p-2 border-r border-slate-300">Amount</th><th class="p-2 border-r border-slate-300">Status</th><th class="p-2">Paid On</th></tr></thead>
+            <tbody>${state.fines.map(f => {
+              const s = getStudent(f.studentId);
+              return `<tr class="border-b border-slate-300"><td class="p-2 border-r border-slate-300 font-mono">${esc(f.fineId)}</td><td class="p-2 border-r border-slate-300">${esc(s ? s.name : f.studentId)}</td><td class="p-2 border-r border-slate-300">${esc(f.reason)}</td><td class="p-2 border-r border-slate-300">₱${Number(f.amount).toFixed(2)}</td><td class="p-2 border-r border-slate-300 font-semibold">${esc(f.status)}</td><td class="p-2">${esc(f.paidOn || '—')}</td></tr>`;
+            }).join('')}</tbody>
+          </table>
+        `;
+      } else {
+        summary = `Books: ${state.books.length} | Students: ${state.students.length} | Borrow Requests: ${state.borrowRequests.length} | Loans: ${state.borrowRecords.length} | Renewals: ${state.renewalRequests.length}`;
+        tableHtml = `
+          <table class="w-full text-left border-collapse text-xs border border-slate-400">
+            <thead><tr class="bg-slate-100 border-b border-slate-400"><th class="p-2 border-r border-slate-300">Metric</th><th class="p-2">Count</th></tr></thead>
+            <tbody>
+              <tr class="border-b border-slate-300"><td class="p-2 border-r border-slate-300">Total Catalog Titles</td><td class="p-2 font-semibold">${state.books.length}</td></tr>
+              <tr class="border-b border-slate-300"><td class="p-2 border-r border-slate-300">Registered Students</td><td class="p-2 font-semibold">${state.students.length}</td></tr>
+              <tr class="border-b border-slate-300"><td class="p-2 border-r border-slate-300">Total Borrow Requests</td><td class="p-2 font-semibold">${state.borrowRequests.length}</td></tr>
+              <tr class="border-b border-slate-300"><td class="p-2 border-r border-slate-300">Total Borrow Records</td><td class="p-2 font-semibold">${state.borrowRecords.length}</td></tr>
+              <tr class="border-b border-slate-300"><td class="p-2 border-r border-slate-300">Total Renewal Requests</td><td class="p-2 font-semibold">${state.renewalRequests.length}</td></tr>
+              <tr><td class="p-2 border-r border-slate-300">Total Fine Records</td><td class="p-2 font-semibold">${state.fines.length}</td></tr>
+            </tbody>
+          </table>
+        `;
+      }
+
+      const reportObj = { reportId, reportType: selectedReportType, generatedOn: TODAY_ISO, summary, tableHtml };
+      activeReportPreview = reportObj;
+      state.reports.unshift({ reportId, reportType: selectedReportType, generatedOn: TODAY_ISO, summary });
+      saveState();
+      renderApp();
+      showToast(`Report ${reportId} generated.`, 'success');
+    }
+
+    // Initialize Application
+    window.addEventListener('DOMContentLoaded', () => {
+      renderApp();
+    });
+  </script>
+</body>
+</html>
